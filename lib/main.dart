@@ -97,7 +97,7 @@ class HomePage extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14)),
                 child: const Text('اللَّهُمَّ اغْفِرْ لَهُ وَارْحَمْهُ', textAlign: TextAlign.center,
                   style: TextStyle(color: cream, fontSize: 14))),
-            ]))),
+            ])))),
           SizedBox(height: 10 * heightScale),
           Container(height: 108 * heightScale, width: double.infinity,
             decoration: card(), padding: const EdgeInsets.symmetric(horizontal: 16),
