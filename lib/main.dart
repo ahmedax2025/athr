@@ -40,7 +40,7 @@ class HomePage extends StatelessWidget {
     return Scaffold(body: SafeArea(child: LayoutBuilder(builder: (context, size) {
       // Scale the composition as one unit so the home never needs scrolling.
       final scale = (size.maxWidth / 390).clamp(.72, 1.12);
-      final heightScale = (size.maxHeight / 780).clamp(.67, 1.12);
+      final heightScale = (size.maxHeight / 850).clamp(.60, 1.05);
       final cardHeight = 160.0 * heightScale;
       final sectionHeight = 106.0 * heightScale;
       const border = BorderSide(color: gold, width: .8);
@@ -80,7 +80,9 @@ class HomePage extends StatelessWidget {
           SizedBox(height: 10 * heightScale),
           Container(height: cardHeight, width: double.infinity,
             decoration: card(), padding: const EdgeInsets.all(6),
-            child: Column(children: [
+            child: FittedBox(fit: BoxFit.scaleDown, child: SizedBox(
+              width: size.maxWidth - 60, child: Column(mainAxisSize: MainAxisSize.min,
+              children: [
               const Text('صَدَقَةٌ جَارِيَةٌ', style: TextStyle(
                 color: gold, fontSize: 18, fontWeight: FontWeight.bold)),
               const SizedBox(height: 5),
@@ -95,7 +97,7 @@ class HomePage extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14)),
                 child: const Text('اللَّهُمَّ اغْفِرْ لَهُ وَارْحَمْهُ', textAlign: TextAlign.center,
                   style: TextStyle(color: cream, fontSize: 14))),
-            ])),
+            ]))),
           SizedBox(height: 10 * heightScale),
           Container(height: 108 * heightScale, width: double.infinity,
             decoration: card(), padding: const EdgeInsets.symmetric(horizontal: 16),
