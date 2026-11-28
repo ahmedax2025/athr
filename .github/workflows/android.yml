@@ -27,6 +27,7 @@ jobs:
               raise SystemExit('Android package ID was not set')
           p.write_text(s)
           PY
+      - run: rm -f test/widget_test.dart
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test

@@ -77,7 +77,7 @@ class HomePage extends StatelessWidget {
                   Icon(sections[i].icon, color: gold, size: compact ? 26 : 34),
                   Text(sections[i].title, textAlign: TextAlign.center,
                     style: const TextStyle(color: cream, fontWeight: FontWeight.bold)),
-                ])))),
+                ]))),
           )),
           TextButton(onPressed: () => _unavailable(context,
             'التواصل يحتاج إلى بيانات الاتصال المعتمدة.'),
