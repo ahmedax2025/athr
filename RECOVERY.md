@@ -7,3 +7,6 @@ This repository is a reconstruction, not the recovered original Dart source. The
 Verified APK assets: Quran JSON, Hisn JSON, surah page index, Arabic fonts, Afasy and Makkah adhan recordings.
 
 Reconstruction targets: RTL home, Quran reader, daily wird, Hisn, tasbih, prayer times, group khatmas, charity assistance, contact, Firebase integration and notifications. Validate each feature and Android signing before publishing an update.
+
+## Reconstruction checkpoint (2026-11-28)
+A minimal Flutter application with an offline persistent tasbih and compact Arabic home now exists. Other features are explicitly gated pending verified data and backend access; this is not a replacement for release 1.0.2. The supplied APK fails ZIP CRC/local-header validation for Quran, Hisn, font and adhan assets. Do not use recovered bytes as scripture. The original mushaf dependency and Google Play signing certificate cannot be established from this damaged APK. CI produces debug validation artifacts only; no Play update should be distributed from them.

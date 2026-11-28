@@ -1,0 +1,42 @@
+name: Android validation
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.32.7'
+          cache: true
+      - name: Generate Android platform
+        run: flutter create --platforms=android --org com.atharlayanqati --project-name athr_la_yanqati .
+      - name: Set Android application ID
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android/app/build.gradle.kts')
+          s=p.read_text().replace('applicationId = "com.atharlayanqati.athr_la_yanqati"', 'applicationId = "com.atharlayanqati"')
+          if 'applicationId = "com.atharlayanqati"' not in s:
+              raise SystemExit('Android package ID was not set')
+          p.write_text(s)
+          PY
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --debug
+      - name: Build AAB for unsigned validation
+        run: flutter build appbundle --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: athr-android-debug
+          path: |
+            build/app/outputs/flutter-apk/app-debug.apk
+            build/app/outputs/bundle/debug/app-debug.aab
+          retention-days: 7
