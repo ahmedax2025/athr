@@ -38,50 +38,110 @@ class HomePage extends StatelessWidget {
       (title: 'فك كرب', icon: Icons.volunteer_activism, page: null),
     ];
     return Scaffold(body: SafeArea(child: LayoutBuilder(builder: (context, size) {
-      final compact = size.maxHeight < 680;
-      return Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      // Scale the composition as one unit so the home never needs scrolling.
+      final scale = (size.maxWidth / 390).clamp(.72, 1.12);
+      final heightScale = (size.maxHeight / 780).clamp(.67, 1.12);
+      final cardHeight = 160.0 * heightScale;
+      final sectionHeight = 106.0 * heightScale;
+      const border = BorderSide(color: gold, width: .8);
+      BoxDecoration card([double radius = 22]) => BoxDecoration(
+        color: green, borderRadius: BorderRadius.circular(radius),
+        border: Border.fromBorderSide(border));
+      void open(Widget? page) {
+        if (page == null) {
+          _unavailable(context, 'هذا القسم قيد الاستعادة بعد التحقق من بياناته الأصلية.');
+          return;
+        }
+        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+      }
+      return Padding(padding: EdgeInsets.symmetric(horizontal: 16 * scale),
         child: Column(children: [
-          Row(children: [
-            const Expanded(child: Text('أثر لا ينقطع', style: TextStyle(
-              color: gold, fontSize: 24, fontWeight: FontWeight.bold))),
-            IconButton(tooltip: 'وردك اليوم', onPressed: () => _unavailable(context,
-              'وردك اليوم يحتاج إلى نسخة سليمة من بيانات المصحف.'),
-              icon: const Icon(Icons.bookmark, color: gold)),
-            IconButton(tooltip: 'الإشعارات', onPressed: () => _unavailable(context,
-              'إعداد الإشعارات يتطلب ربط Firebase والتحقق من الأذونات.'),
-              icon: const Icon(Icons.notifications_outlined)),
-          ]),
-          SizedBox(height: compact ? 6 : 14),
-          Container(width: double.infinity, padding: EdgeInsets.all(compact ? 12 : 20),
-            decoration: BoxDecoration(color: green, borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: gold.withValues(alpha: .7))),
-            child: const Column(children: [Text('صدقة جارية على روح المغفور له بإذن الله',
-              textAlign: TextAlign.center, style: TextStyle(color: cream)),
-              Text('عبدالوكيل عبدالسيد محمد', textAlign: TextAlign.center,
-                style: TextStyle(color: gold, fontSize: 20, fontWeight: FontWeight.bold))])),
-          SizedBox(height: compact ? 6 : 16),
-          Expanded(child: GridView.builder(physics: const NeverScrollableScrollPhysics(),
-            itemCount: sections.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2, crossAxisSpacing: 10, mainAxisSpacing: 10,
-              childAspectRatio: 1.6),
-            itemBuilder: (context, i) => InkWell(
-              onTap: () { final page = sections[i].page;
-                if (page == null) { _unavailable(context,
-                  'هذا القسم يحتاج إلى بياناته الأصلية والتحقق منها قبل تشغيله.'); return; }
-                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
-              },
-              child: Container(decoration: BoxDecoration(color: green,
-                borderRadius: BorderRadius.circular(18), border: Border.all(color: gold)),
+          SizedBox(height: 46 * heightScale, child: Row(children: [
+            const Expanded(child: Text('Athr La Yanqati', style: TextStyle(
+              color: gold, fontSize: 21, fontWeight: FontWeight.bold))),
+            IconButton(tooltip: 'الإعدادات', icon: const Icon(Icons.settings_outlined),
+              onPressed: () => _unavailable(context, 'الإعدادات قيد الاستعادة.')),
+          ])),
+          SizedBox(height: 9 * heightScale),
+          InkWell(onTap: () => _unavailable(context, 'مركز التنبيهات قيد الاستعادة.'),
+            child: Container(height: 61 * heightScale, decoration: card(),
+              padding: const EdgeInsets.symmetric(horizontal: 15), child: Row(children: [
+                const Icon(Icons.notifications_active_outlined, color: gold),
+                const SizedBox(width: 12),
+                const Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('مركز التنبيهات', style: TextStyle(color: cream, fontWeight: FontWeight.bold)),
+                    Text('الصلاة • حصن المسلم • الدعاء • الختمات',
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: cream, fontSize: 11)),
+                  ])),
+                const Icon(Icons.chevron_left, color: gold),
+              ]))),
+          SizedBox(height: 10 * heightScale),
+          Container(height: cardHeight, width: double.infinity,
+            decoration: card(), padding: const EdgeInsets.all(11),
+            child: Column(children: [
+              const Text('صَدَقَةٌ جَارِيَةٌ', style: TextStyle(
+                color: gold, fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 5),
+              const Text('على روح المغفور له بإذن الله',
+                style: TextStyle(color: cream, fontSize: 13)),
+              const Text('عبدالوكيل عبدالسيد محمد',
+                maxLines: 1, style: TextStyle(color: gold, fontSize: 18,
+                  fontWeight: FontWeight.bold)),
+              const Spacer(),
+              Container(width: double.infinity, padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(border: Border.all(color: gold.withValues(alpha: .6)),
+                  borderRadius: BorderRadius.circular(14)),
+                child: const Text('اللَّهُمَّ اغْفِرْ لَهُ وَارْحَمْهُ', textAlign: TextAlign.center,
+                  style: TextStyle(color: cream, fontSize: 14))),
+            ])),
+          SizedBox(height: 10 * heightScale),
+          Container(height: 108 * heightScale, width: double.infinity,
+            decoration: card(), padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Row(children: [Icon(Icons.auto_stories, color: gold),
+                SizedBox(width: 8), Text('وردك اليوم', style: TextStyle(
+                  color: cream, fontSize: 21, fontWeight: FontWeight.bold))]),
+              InkWell(onTap: () => _unavailable(context,
+                'متابعة المصحف تحتاج إلى نسخة موثوقة من بيانات القرآن.'),
+                child: const Padding(padding: EdgeInsets.symmetric(vertical: 7),
+                  child: Row(children: [Icon(Icons.menu_book, color: gold, size: 19),
+                    SizedBox(width: 8), Expanded(child: Text('متابعة القرآن',
+                      style: TextStyle(color: cream))),
+                    Icon(Icons.chevron_left, color: gold)]))),
+            ])),
+          SizedBox(height: 10 * heightScale),
+          const Align(alignment: Alignment.centerRight,
+            child: Text('أبواب الخير', style: TextStyle(
+              color: cream, fontSize: 23, fontWeight: FontWeight.bold))),
+          SizedBox(height: 7 * heightScale),
+          SizedBox(height: sectionHeight * 2 + 8, child: GridView.builder(
+            physics: const NeverScrollableScrollPhysics(), itemCount: sections.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8,
+              mainAxisExtent: sectionHeight),
+            itemBuilder: (_, i) => InkWell(onTap: () => open(sections[i].page),
+              child: Container(decoration: card(18), padding: const EdgeInsets.all(4),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(sections[i].icon, color: gold, size: compact ? 26 : 34),
-                  Text(sections[i].title, textAlign: TextAlign.center,
-                    style: const TextStyle(color: cream, fontWeight: FontWeight.bold)),
-                ]))),
-          )),
-          TextButton(onPressed: () => _unavailable(context,
-            'التواصل يحتاج إلى بيانات الاتصال المعتمدة.'),
-            child: const Text('تواصل معنا', style: TextStyle(color: gold))),
+                  Icon(sections[i].icon, color: gold, size: 28 * scale),
+                  const SizedBox(height: 7),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(sections[i].title,
+                    textAlign: TextAlign.center, style: const TextStyle(
+                      color: cream, fontSize: 15, fontWeight: FontWeight.bold))),
+                ]))))),
+          SizedBox(height: 9 * heightScale),
+          Row(children: [
+            Expanded(child: OutlinedButton(onPressed: () => _unavailable(context,
+              'الدعاء قيد الاستعادة.'), child: const Text('♡  ادعُ له'))),
+            const SizedBox(width: 9),
+            Expanded(child: FilledButton(onPressed: () => _unavailable(context,
+              'بيانات التواصل قيد الاستعادة.'), child: const Text('تواصل معنا'))),
+          ]),
+          const Spacer(),
+          const Text('اللَّهُمَّ اجْعَلْ هَذَا الْعَمَلَ نُورًا وَرَحْمَةً لَهُ',
+            maxLines: 1, style: TextStyle(color: gold, fontSize: 12)),
+          SizedBox(height: 5 * heightScale),
         ]));
     })));
   }
@@ -115,29 +175,55 @@ class _TasbihPageState extends State<TasbihPage> {
   void _change(int value) { setState(() => count = (count + value).clamp(0, 2147483647));
     prefs?.setInt('tasbih_$phrase', count); }
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('السبحة')),
-    body: Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-      DropdownButton<String>(value: phrase, items: phrases.map((p) => DropdownMenuItem(
-        value: p, child: Text(p))).toList(), onChanged: (p) {
-          if (p == null) return;
-          setState(() { phrase = p; count = prefs?.getInt('tasbih_$p') ?? 0; });
-          prefs?.setString('tasbih_phrase', p);
-        }),
-      const SizedBox(height: 25),
-      Semantics(button: true, label: 'التسبيح، العدد $count', child: InkWell(
-        onTap: () => _change(1), borderRadius: BorderRadius.circular(120),
-        child: Container(width: 210, height: 210, alignment: Alignment.center,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: green,
-            border: Border.all(color: gold, width: 3)),
-          child: Text('$count', style: const TextStyle(fontSize: 64, color: gold))))),
-      const SizedBox(height: 20),
-      Text('الهدف: $goal'),
-      Wrap(spacing: 10, children: [33, 100, 1000].map((n) => ChoiceChip(
-        label: Text('$n'), selected: goal == n,
-        onSelected: (_) { setState(() => goal = n); prefs?.setInt('tasbih_goal', n); })).toList()),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        TextButton(onPressed: () => _change(-1), child: const Text('تراجع')),
-        TextButton(onPressed: () => _change(-count), child: const Text('تصفير')),
-      ]),
-    ])));
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: cream,
+    appBar: AppBar(backgroundColor: emerald,
+      title: const Text('السبحة الإلكترونية', style: TextStyle(color: cream))),
+    body: SafeArea(child: Padding(padding: const EdgeInsets.all(16),
+      child: Column(children: [
+        Container(padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(color: Colors.white,
+            border: Border.all(color: gold), borderRadius: BorderRadius.circular(20)),
+          child: DropdownButton<String>(isExpanded: true, value: phrase,
+            dropdownColor: cream, style: const TextStyle(color: emerald, fontSize: 20),
+            items: phrases.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
+            onChanged: (p) {
+              if (p == null) return;
+              setState(() { phrase = p; count = prefs?.getInt('tasbih_$p') ?? 0; });
+              prefs?.setString('tasbih_phrase', p);
+            })),
+        const SizedBox(height: 12),
+        Expanded(child: Container(width: double.infinity,
+          decoration: BoxDecoration(color: green, border: Border.all(color: gold),
+            borderRadius: BorderRadius.circular(27)),
+          child: Column(children: [
+            const Spacer(),
+            Semantics(button: true, label: 'التسبيح، العدد $count', child: InkWell(
+              onTap: () => _change(1), customBorder: const CircleBorder(),
+              child: AspectRatio(aspectRatio: 1, child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 42),
+                decoration: BoxDecoration(shape: BoxShape.circle,
+                  border: Border.all(color: gold, width: 2.5)),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Text(phrase, style: const TextStyle(color: gold, fontSize: 26,
+                    fontWeight: FontWeight.bold)),
+                  Text('$count', style: const TextStyle(color: cream, fontSize: 60,
+                    fontWeight: FontWeight.bold)),
+                  Text('الهدف: $goal', style: const TextStyle(color: gold)),
+                ]))))),
+            const Spacer(),
+            const Padding(padding: EdgeInsets.only(bottom: 17),
+              child: Text('اضغط على الدائرة للتسبيح',
+                style: TextStyle(color: gold))),
+          ]))),
+        const SizedBox(height: 14),
+        Wrap(spacing: 7, children: [33, 100, 1000].map((n) => ChoiceChip(
+          label: Text('$n'), selected: goal == n,
+          onSelected: (_) { setState(() => goal = n);
+            prefs?.setInt('tasbih_goal', n); })).toList()),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          TextButton(onPressed: () => _change(-1), child: const Text('تراجع')),
+          TextButton(onPressed: () => _change(-count), child: const Text('تصفير')),
+        ]),
+      ]))));
 }
