@@ -30,7 +30,12 @@ jobs:
           if 'applicationId = "com.atharlayanqati"' not in s:
               raise SystemExit('Android package ID was not set')
           p.write_text(s)
+          manifest=Path('android/app/src/main/AndroidManifest.xml')
+          xml=manifest.read_text()
+          xml=xml.replace('<application', '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <application', 1)
+          manifest.write_text(xml)
           PY
+      - run: python3 tools/restore_quran.py
       - run: rm -f test/widget_test.dart
       - run: flutter pub get
       - run: flutter analyze

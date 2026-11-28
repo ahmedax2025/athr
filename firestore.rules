@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function roomPath(id) { return /databases/$(database)/documents/khatmas/$(id); }
+    function memberPath(id, uid) {
+      return /databases/$(database)/documents/khatmas/$(id)/members/$(uid);
+    }
+    function owner(id) {
+      return signedIn() && get(roomPath(id)).data.creatorId == request.auth.uid;
+    }
+    match /khatmas/{id} {
+      allow get: if signedIn() && (resource.data.privacy == 'public'
+        || request.auth.uid in resource.data.memberIds || resource.data.code == id);
+      allow list: if signedIn() && (resource.data.privacy == 'public'
+        || request.auth.uid in resource.data.memberIds);
+      allow create: if signedIn()
+        && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.code == id
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.memberCount == 1
+        && request.resource.data.capacity is int
+        && request.resource.data.capacity >= 2
+        && request.resource.data.capacity <= 30
+        && request.resource.data.privacy in ['public', 'private']
+        && request.resource.data.distribution in ['auto', 'manual']
+        && request.resource.data.assignments == {}
+        && request.resource.data.completedParts == []
+        && request.resource.data.closed == false
+        && existsAfter(memberPath(id, request.auth.uid));
+      allow update: if signedIn() && resource.data.closed == false && (
+        // Membership, assignments and closure are controlled by the host.
+        (resource.data.creatorId == request.auth.uid
+          && request.resource.data.creatorId == resource.data.creatorId
+          && request.resource.data.code == resource.data.code
+          && request.resource.data.completedParts == resource.data.completedParts
+          && request.resource.data.memberIds.size() <= resource.data.capacity
+          && request.resource.data.memberCount == request.resource.data.memberIds.size()
+          && request.resource.data.assignments.keys().size() <= 30)
+        ||
+        // Members can only record a part assigned to themselves, atomically
+        // with their own completion document.
+        (request.auth.uid in resource.data.memberIds
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completedParts'])
+          && request.resource.data.completedParts.size() == resource.data.completedParts.size() + 1
+          && request.resource.data.completedParts.hasAll(resource.data.completedParts)
+          && request.resource.data.completedParts.size() <= 30
+          && getAfter(memberPath(id, request.auth.uid)).data.completed
+             .hasAll(request.resource.data.completedParts.removeAll(resource.data.completedParts))
+          && get(memberPath(id, request.auth.uid)).data.parts
+             .hasAll(request.resource.data.completedParts.removeAll(resource.data.completedParts))
+        )
+      );
+      allow delete: if signedIn() && resource.data.creatorId == request.auth.uid
+        && resource.data.closed == true;
+      match /requests/{uid} {
+        allow get: if signedIn() && (request.auth.uid == uid || owner(id));
+        allow list: if owner(id);
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 2
+          && request.resource.data.name.size() <= 60
+          && get(roomPath(id)).data.closed == false;
+        allow update: if owner(id)
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status in ['approved', 'rejected'];
+        allow delete: if owner(id) && get(roomPath(id)).data.closed == true;
+      }
+      match /reminders/{uid} {
+        allow get: if signedIn() && (request.auth.uid == uid || owner(id));
+        allow list: if false;
+        allow create, update: if owner(id)
+          && uid in get(roomPath(id)).data.memberIds
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.sentAt == request.time
+          && (!exists(/databases/$(database)/documents/khatmas/$(id)/reminders/$(uid))
+            || resource.data.sentAt <= request.time - duration.value(12, 'h'))
+          && request.resource.data.keys().hasOnly(['senderId', 'sentAt']);
+        allow delete: if owner(id) && get(roomPath(id)).data.closed == true;
+      }
+      match /members/{uid} {
+        allow get: if signedIn() && (request.auth.uid == uid || owner(id)
+          || get(roomPath(id)).data.privacy == 'public');
+        allow list: if signedIn() && (owner(id)
+          || get(roomPath(id)).data.privacy == 'public'
+          || request.auth.uid in get(roomPath(id)).data.memberIds);
+        allow create: if signedIn()
+          && (request.auth.uid == getAfter(roomPath(id)).data.creatorId
+              || owner(id))
+          && uid in getAfter(roomPath(id)).data.memberIds
+          && request.resource.data.completed == []
+          && request.resource.data.parts is list
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 2
+          && request.resource.data.name.size() <= 60;
+        allow update: if signedIn() && get(roomPath(id)).data.closed == false && (
+          (owner(id)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parts'])
+            && request.resource.data.parts.hasAll(resource.data.completed))
+          || (request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completed'])
+            && request.resource.data.completed.size() == resource.data.completed.size() + 1
+            && request.resource.data.completed.hasAll(resource.data.completed)
+            && request.resource.data.parts.hasAll(request.resource.data.completed)
+            && getAfter(roomPath(id)).data.completedParts.hasAll(request.resource.data.completed))
+        );
+        allow delete: if owner(id) && get(roomPath(id)).data.closed == true;
+      }
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

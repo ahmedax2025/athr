@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'features/quran.dart';
+import 'features/prayer.dart';
+import 'features/khatma.dart';
 
 const emerald = Color(0xFF062E2A);
 const green = Color(0xFF105849);
@@ -30,11 +33,11 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const sections = <({String title, IconData icon, Widget? page})>[
-      (title: 'القرآن الكريم', icon: Icons.menu_book, page: null),
+      (title: 'القرآن الكريم', icon: Icons.menu_book, page: QuranPage()),
       (title: 'حصن المسلم', icon: Icons.auto_stories, page: null),
       (title: 'السبحة', icon: Icons.radio_button_checked, page: TasbihPage()),
-      (title: 'مواقيت الصلاة', icon: Icons.mosque, page: null),
-      (title: 'الختمات الجماعية', icon: Icons.groups, page: null),
+      (title: 'مواقيت الصلاة', icon: Icons.mosque, page: PrayerPage()),
+      (title: 'الختمات الجماعية', icon: Icons.groups, page: KhatmaPage()),
       (title: 'فك كرب', icon: Icons.volunteer_activism, page: null),
     ];
     return Scaffold(body: SafeArea(child: LayoutBuilder(builder: (context, size) {
@@ -45,8 +48,13 @@ class HomePage extends StatelessWidget {
       final sectionHeight = 106.0 * heightScale;
       const border = BorderSide(color: gold, width: .8);
       BoxDecoration card([double radius = 22]) => BoxDecoration(
-        color: green, borderRadius: BorderRadius.circular(radius),
-        border: Border.fromBorderSide(border));
+        gradient: const LinearGradient(begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFF176854), Color(0xFF093E35), Color(0xFF062E2A)]),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.fromBorderSide(border),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .22),
+          blurRadius: 18, offset: const Offset(0, 8))]);
       void open(Widget? page) {
         if (page == null) {
           _unavailable(context, 'هذا القسم قيد الاستعادة بعد التحقق من بياناته الأصلية.');
@@ -105,8 +113,7 @@ class HomePage extends StatelessWidget {
               const Row(children: [Icon(Icons.auto_stories, color: gold),
                 SizedBox(width: 8), Text('وردك اليوم', style: TextStyle(
                   color: cream, fontSize: 21, fontWeight: FontWeight.bold))]),
-              InkWell(onTap: () => _unavailable(context,
-                'متابعة المصحف تحتاج إلى نسخة موثوقة من بيانات القرآن.'),
+              InkWell(onTap: () => open(const QuranPage(resume: true)),
                 child: const Padding(padding: EdgeInsets.symmetric(vertical: 7),
                   child: Row(children: [Icon(Icons.menu_book, color: gold, size: 19),
                     SizedBox(width: 8), Expanded(child: Text('متابعة القرآن',
