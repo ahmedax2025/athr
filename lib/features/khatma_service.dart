@@ -114,7 +114,7 @@ class KhatmaService {
       final data = (await tx.get(room)).data();
       final memberData = (await tx.get(member)).data();
       if (data == null || data['creatorId'] != uid || data['closed'] == true ||
-          memberData == null) throw StateError('التوزيع غير متاح');
+          memberData == null) { throw StateError('التوزيع غير متاح'); }
       final assignments = Map<String, dynamic>.from(data['assignments'] as Map);
       final previousOwner = assignments['$part'];
       if (previousOwner != null && previousOwner != applicant) throw StateError('الجزء محجوز');
@@ -186,7 +186,9 @@ class KhatmaService {
       final roomData = (await tx.get(room)).data();
       final memberData = (await tx.get(member)).data();
       if (roomData == null || roomData['closed'] == true || memberData == null ||
-          !(memberData['parts'] as List).contains(part)) throw StateError('هذا الجزء غير مخصص لك');
+          !(memberData['parts'] as List).contains(part)) {
+        throw StateError('هذا الجزء غير مخصص لك');
+      }
       final completed = List<int>.from(memberData['completed'] as List);
       if (completed.contains(part)) { return; }
       final all = List<int>.from(roomData['completedParts'] as List);
