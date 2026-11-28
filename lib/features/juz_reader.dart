@@ -36,8 +36,10 @@ class _JuzReaderState extends State<JuzReader> {
       }
     }
     final prefs = await SharedPreferences.getInstance();
-    if (mounted) setState(() => page = (prefs.getInt(key) ?? 0)
-      .clamp(0, (result.length - 1) ~/ versesPerPage));
+    if (mounted) {
+      setState(() => page = (prefs.getInt(key) ?? 0)
+        .clamp(0, (result.length - 1) ~/ versesPerPage));
+    }
     return result;
   }
   Future<void> _move(int next) async {
@@ -74,7 +76,7 @@ class _JuzReaderState extends State<JuzReader> {
             padding: const EdgeInsets.all(12), child: Text('الجزء ${widget.part} · صفحة قراءة ${page + 1} من $totalPages',
               textAlign: TextAlign.center, style: const TextStyle(color: gold))),
           Expanded(child: ListView(padding: const EdgeInsets.all(20), children: [
-            for (final (surah, verse) in current) Padding(
+            for (final (_, verse) in current) Padding(
               padding: const EdgeInsets.symmetric(vertical: 9),
               child: Text('${verse.text}  ۞${verse.number}', textAlign: TextAlign.justify,
                 style: const TextStyle(color: emerald, fontSize: 26, height: 1.9))),

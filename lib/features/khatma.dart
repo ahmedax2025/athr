@@ -42,8 +42,10 @@ class _KhatmaPageState extends State<KhatmaPage> {
             if (snapshot.hasError) return _error(snapshot.error);
             if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
             final docs = snapshot.data!.docs;
-            if (docs.isEmpty) return const Center(child: Text('لا توجد ختمات مشتركة بعد',
-              style: TextStyle(color: cream)));
+            if (docs.isEmpty) {
+              return const Center(child: Text('لا توجد ختمات مشتركة بعد',
+                style: TextStyle(color: cream)));
+            }
             return ListView(children: docs.map((doc) => _roomCard(context, doc)).toList());
           })),
         const Padding(padding: EdgeInsets.all(8), child: Align(alignment: Alignment.centerRight,
@@ -108,8 +110,10 @@ class _KhatmaPageState extends State<KhatmaPage> {
       final code = await service.create(title: data.$1, name: name,
         isPublic: data.$2, auto: data.$3, capacity: data.$4,
         deadline: data.$5);
-      if (context.mounted) Navigator.push(context, MaterialPageRoute<void>(
-        builder: (_) => KhatmaDetail(code: code)));
+      if (context.mounted) {
+        Navigator.push(context, MaterialPageRoute<void>(
+          builder: (_) => KhatmaDetail(code: code)));
+      }
     } catch (e) { if (context.mounted) _message(context, '$e'); }
   }
   Future<void> _join(BuildContext context, KhatmaService service) async {

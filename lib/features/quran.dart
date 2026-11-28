@@ -74,7 +74,7 @@ class _QuranPageState extends State<QuranPage> {
         if (snapshot.hasError) return const Center(child: Text('تعذر التحقق من نص المصحف'));
         if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
         final corpus = snapshot.data!;
-        if (selected == null) return Column(children: [
+        if (selected == null) { return Column(children: [
           Expanded(child: ListView.builder(itemCount: 114, itemBuilder: (_, i) {
             final surah = corpus.surahs[i];
             return Card(color: Colors.white, child: ListTile(
@@ -88,7 +88,7 @@ class _QuranPageState extends State<QuranPage> {
           TextButton(onPressed: () => launchUrl(Uri.parse('https://tanzil.net')),
             child: const Text('مصدر النص: مشروع تنزيل · الإصدار 1.1 · tanzil.net',
               style: TextStyle(color: green, fontSize: 12))),
-        ]);
+        ]); }
         final surah = corpus.surahs[selected! - 1];
         return Column(children: [
           Container(width: double.infinity, padding: const EdgeInsets.all(12),
@@ -113,8 +113,10 @@ class _QuranPageState extends State<QuranPage> {
             TextButton(onPressed: () async {
               final prefs = await SharedPreferences.getInstance();
               await prefs.setInt('quran_surah', selected!);
-              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('تم حفظ موضع القراءة')));
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('تم حفظ موضع القراءة')));
+              }
             }, child: const Text('حفظ القراءة')),
             TextButton(onPressed: selected! < 114 ? () => setState(() => selected = selected! + 1) : null,
               child: const Text('السورة التالية')),

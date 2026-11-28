@@ -2,7 +2,7 @@ import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
-import '../main.dart' show emerald, green, gold, cream;
+import '../main.dart' show green, gold, cream;
 
 class PrayerPage extends StatefulWidget {
   const PrayerPage({super.key});

@@ -121,7 +121,7 @@ class KhatmaService {
       final completed = List<int>.from(data['completedParts'] as List);
       if (completed.contains(part)) throw StateError('الجزء مكتمل بالفعل');
       final parts = List<int>.from(memberData['parts'] as List);
-      if (parts.contains(part)) return;
+      if (parts.contains(part)) { return; }
       parts.add(part);
       assignments['$part'] = applicant;
       tx.update(member, {'parts': parts});
@@ -188,7 +188,7 @@ class KhatmaService {
       if (roomData == null || roomData['closed'] == true || memberData == null ||
           !(memberData['parts'] as List).contains(part)) throw StateError('هذا الجزء غير مخصص لك');
       final completed = List<int>.from(memberData['completed'] as List);
-      if (completed.contains(part)) return;
+      if (completed.contains(part)) { return; }
       final all = List<int>.from(roomData['completedParts'] as List);
       if (all.contains(part)) throw StateError('الجزء مكتمل بالفعل');
       completed.add(part);
