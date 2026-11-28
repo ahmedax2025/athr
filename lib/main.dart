@@ -202,8 +202,7 @@ class _TasbihPageState extends State<TasbihPage> {
             const Spacer(),
             Semantics(button: true, label: 'التسبيح، العدد $count', child: InkWell(
               onTap: () => _change(1), customBorder: const CircleBorder(),
-              child: AspectRatio(aspectRatio: 1, child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 42),
+              child: Container(width: 220, height: 220,
                 decoration: BoxDecoration(shape: BoxShape.circle,
                   border: Border.all(color: gold, width: 2.5)),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -212,7 +211,7 @@ class _TasbihPageState extends State<TasbihPage> {
                   Text('$count', style: const TextStyle(color: cream, fontSize: 60,
                     fontWeight: FontWeight.bold)),
                   Text('الهدف: $goal', style: const TextStyle(color: gold)),
-                ]))))),
+                ])))),
             const Spacer(),
             const Padding(padding: EdgeInsets.only(bottom: 17),
               child: Text('اضغط على الدائرة للتسبيح',
