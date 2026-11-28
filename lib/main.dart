@@ -56,7 +56,7 @@ class HomePage extends StatelessWidget {
       }
       return Padding(padding: EdgeInsets.symmetric(horizontal: 16 * scale),
         child: Column(children: [
-          SizedBox(height: 46 * heightScale, child: Row(children: [
+          SizedBox(height: 38 * heightScale, child: Row(children: [
             const Expanded(child: Text('Athr La Yanqati', style: TextStyle(
               color: gold, fontSize: 21, fontWeight: FontWeight.bold))),
             IconButton(tooltip: 'الإعدادات', icon: const Icon(Icons.settings_outlined),
@@ -79,7 +79,7 @@ class HomePage extends StatelessWidget {
               ]))),
           SizedBox(height: 10 * heightScale),
           Container(height: cardHeight, width: double.infinity,
-            decoration: card(), padding: const EdgeInsets.all(11),
+            decoration: card(), padding: const EdgeInsets.all(6),
             child: Column(children: [
               const Text('صَدَقَةٌ جَارِيَةٌ', style: TextStyle(
                 color: gold, fontSize: 18, fontWeight: FontWeight.bold)),
@@ -89,7 +89,7 @@ class HomePage extends StatelessWidget {
               const Text('عبدالوكيل عبدالسيد محمد',
                 maxLines: 1, style: TextStyle(color: gold, fontSize: 18,
                   fontWeight: FontWeight.bold)),
-              const Spacer(),
+              const SizedBox(height: 3),
               Container(width: double.infinity, padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(border: Border.all(color: gold.withValues(alpha: .6)),
                   borderRadius: BorderRadius.circular(14)),
