@@ -23,8 +23,68 @@ class AthrApp extends StatelessWidget {
             primary: gold, surface: green)),
         builder: (context, child) => Directionality(
           textDirection: TextDirection.rtl, child: child!),
-        home: const HomePage(),
+        home: const MemorialGate(),
       );
+}
+
+class MemorialGate extends StatefulWidget {
+  const MemorialGate({super.key});
+
+  @override
+  State<MemorialGate> createState() => _MemorialGateState();
+}
+
+class _MemorialGateState extends State<MemorialGate> {
+  bool? showWelcome;
+  int prayers = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) setState(() => showWelcome = prefs.getBool('show_memorial') ?? true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (showWelcome == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (!showWelcome!) return const HomePage();
+    return Scaffold(body: SafeArea(child: Column(children: [
+        const SizedBox(height: 18),
+        const Text('أثر لا ينقطع', style: TextStyle(color: gold, fontSize: 29, fontWeight: FontWeight.bold)),
+        const Spacer(),
+        Flexible(flex: 7, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: ClipRRect(borderRadius: BorderRadius.circular(28), child: Image.asset(
+            'assets/memorial/father.png', fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => const Center(child: Icon(Icons.favorite_border, color: gold, size: 100))))),
+        const Spacer(),
+        const Text('صدقة جارية على روح المغفور له بإذن الله',
+          textAlign: TextAlign.center, style: TextStyle(color: cream, fontSize: 16)),
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text(
+          'عبدالوكيل عبدالسيد محمد', textAlign: TextAlign.center,
+          style: TextStyle(color: gold, fontSize: 24, fontWeight: FontWeight.bold))),
+        const SizedBox(height: 12),
+        const Text('اللهم اغفر له وارحمه', style: TextStyle(color: cream, fontSize: 20)),
+        const SizedBox(height: 12),
+        Semantics(button: true, label: 'ادع له، $prayers من ثلاث ضغطات', child: IconButton(
+          iconSize: 65, color: gold,
+          icon: Icon(prayers == 0 ? Icons.favorite_border : Icons.favorite),
+          onPressed: () {
+            if (prayers == 2) {
+              setState(() => showWelcome = false);
+            } else {
+              setState(() => prayers++);
+            }
+          })),
+        Text('اضغط على القلب للدعاء  ${prayers.clamp(0, 3)}/3',
+          style: const TextStyle(color: cream)),
+        const SizedBox(height: 12),
+        TextButton(onPressed: () => setState(() => showWelcome = false),
+          child: const Text('الدخول إلى التطبيق')),
+        const SizedBox(height: 12),
+      ])));
+  }
 }
 
 class HomePage extends StatelessWidget {
@@ -68,7 +128,8 @@ class HomePage extends StatelessWidget {
             const Expanded(child: Text('Athr La Yanqati', style: TextStyle(
               color: gold, fontSize: 21, fontWeight: FontWeight.bold))),
             IconButton(tooltip: 'الإعدادات', icon: const Icon(Icons.settings_outlined),
-              onPressed: () => _unavailable(context, 'الإعدادات قيد الاستعادة.')),
+              onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
+                builder: (_) => const AppSettingsPage()))),
           ])),
           SizedBox(height: 9 * heightScale),
           InkWell(onTap: () => _unavailable(context, 'مركز التنبيهات قيد الاستعادة.'),
@@ -158,6 +219,38 @@ class HomePage extends StatelessWidget {
 
 void _unavailable(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+}
+
+class AppSettingsPage extends StatefulWidget {
+  const AppSettingsPage({super.key});
+  @override
+  State<AppSettingsPage> createState() => _AppSettingsPageState();
+}
+
+class _AppSettingsPageState extends State<AppSettingsPage> {
+  bool showMemorial = true;
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted) setState(() => showMemorial = prefs.getBool('show_memorial') ?? true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('الإعدادات')),
+    body: SafeArea(child: ListView(children: [
+      SwitchListTile(
+        title: const Text('عرض شاشة الدعاء عند فتح التطبيق'),
+        subtitle: const Text('يمكنك تغيير هذا الاختيار في أي وقت'),
+        value: showMemorial,
+        onChanged: (value) async {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool('show_memorial', value);
+          if (mounted) setState(() => showMemorial = value);
+        }),
+    ])));
 }
 
 class TasbihPage extends StatefulWidget {
