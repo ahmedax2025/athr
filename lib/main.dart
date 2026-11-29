@@ -250,7 +250,7 @@ class _HomeOrnament extends StatelessWidget {
       border: Border.all(color: gold.withValues(alpha: .10), width: 1.5)),
     child: Padding(padding: const EdgeInsets.all(25), child: Container(
       decoration: BoxDecoration(shape: BoxShape.circle,
-        border: Border.all(color: gold.withValues(alpha: .07), width: 1.5)))));
+        border: Border.all(color: gold.withValues(alpha: .07), width: 1.5))))));
 }
 
 void _unavailable(BuildContext context, String message) {
