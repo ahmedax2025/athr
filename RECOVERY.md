@@ -12,4 +12,7 @@ Reconstruction targets: RTL home, Quran reader, daily wird, Hisn, tasbih, prayer
 A minimal Flutter application with an offline persistent tasbih and compact Arabic home now exists. Other features are explicitly gated pending verified data and backend access; this is not a replacement for release 1.0.2. The supplied APK fails ZIP CRC/local-header validation for Quran, Hisn, font and adhan assets. Do not use recovered bytes as scripture. The original mushaf dependency and Google Play signing certificate cannot be established from this damaged APK. CI produces debug validation artifacts only; no Play update should be distributed from them.
 
 ## Memorial photo (2026-11-29)
-The family-provided photo is intentionally excluded from public Git history. For a private local build copy it to `assets/memorial/father.png`. For GitHub Actions set repository secret `MEMORIAL_PHOTO_BASE64` to the base64 encoding of that PNG. Without the secret CI creates a transparent placeholder; its APK does not contain the photograph. The welcome screen still displays the memorial name, dua, and three-heart interaction. Settings allow hiding the welcome screen on subsequent launches.
+The family explicitly authorized including the original photo in the project. The
+compact `assets/memorial/father.webp` is committed and shown on the welcome
+screen and home. The old local `father.png` is ignored. The welcome screen
+retains the three-heart interaction and can be disabled in settings.

@@ -44,20 +44,9 @@ jobs:
           PY
       - run: python3 tools/restore_quran.py
       - run: python3 tools/restore_hisn.py
-      - name: Prepare private memorial photo
-        env:
-          MEMORIAL_PHOTO_BASE64: ${{ secrets.MEMORIAL_PHOTO_BASE64 }}
-        run: |
-          mkdir -p assets/memorial
-          if [ -n "$MEMORIAL_PHOTO_BASE64" ]; then
-            printf '%s' "$MEMORIAL_PHOTO_BASE64" | base64 --decode > assets/memorial/father.png
-          else
-            python3 - <<'PY'
-          import base64
-          from pathlib import Path
-          Path('assets/memorial/father.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4////fwAJ+wP9gY1f4AAAAABJRU5ErkJggg=='))
-          PY
-          fi
+      - run: python3 tools/restore_fonts.py
+      - name: Verify memorial photo
+        run: test -s assets/memorial/father.webp
       - run: rm -f test/widget_test.dart
       - run: flutter pub get
       - run: flutter analyze

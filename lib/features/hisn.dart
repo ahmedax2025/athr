@@ -135,7 +135,8 @@ class _HisnReaderState extends State<HisnReader> {
         style: const TextStyle(color: gold, fontSize: 18))),
       Expanded(child: SingleChildScrollView(padding: const EdgeInsets.all(20), child: Text(
         widget.entry.arabic, textAlign: TextAlign.justify,
-        style: TextStyle(color: cream, fontSize: fontSize, height: 1.9)))),
+        style: TextStyle(color: cream, fontFamily: 'NotoNaskhArabic',
+          fontSize: fontSize, height: 1.9)))),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         IconButton(onPressed: () => setState(() => fontSize = (fontSize - 2).clamp(20, 40)),
           icon: const Icon(Icons.remove, color: gold)),

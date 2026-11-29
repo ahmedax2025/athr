@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'features/quran.dart';
 import 'features/prayer.dart';
 import 'features/khatma.dart';
 import 'features/hisn.dart';
+import 'features/mushaf_reader.dart';
 
 const emerald = Color(0xFF062E2A);
 const green = Color(0xFF105849);
@@ -20,6 +20,7 @@ class AthrApp extends StatelessWidget {
         title: 'أثر لا ينقطع',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: emerald,
+          fontFamily: 'NotoKufiArabic',
           colorScheme: ColorScheme.fromSeed(seedColor: green, brightness: Brightness.dark,
             primary: gold, surface: green)),
         builder: (context, child) => Directionality(
@@ -57,7 +58,7 @@ class _MemorialGateState extends State<MemorialGate> {
         const Spacer(),
         Flexible(flex: 7, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24),
           child: ClipRRect(borderRadius: BorderRadius.circular(28), child: Image.asset(
-            'assets/memorial/father.png', fit: BoxFit.contain,
+            'assets/memorial/father.webp', fit: BoxFit.contain,
             errorBuilder: (_, _, _) => const Center(child: Icon(Icons.favorite_border, color: gold, size: 100)))))),
         const Spacer(),
         const Text('صدقة جارية على روح المغفور له بإذن الله',
@@ -94,12 +95,12 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const sections = <({String title, IconData icon, Widget? page})>[
-      (title: 'القرآن الكريم', icon: Icons.menu_book, page: QuranPage()),
+      (title: 'القرآن الكريم', icon: Icons.menu_book, page: MushafEntryPage()),
       (title: 'حصن المسلم', icon: Icons.auto_stories, page: HisnPage()),
-      (title: 'السبحة', icon: Icons.radio_button_checked, page: TasbihPage()),
-      (title: 'مواقيت الصلاة', icon: Icons.mosque, page: PrayerPage()),
       (title: 'الختمات الجماعية', icon: Icons.groups, page: KhatmaPage()),
       (title: 'فك كرب', icon: Icons.volunteer_activism, page: null),
+      (title: 'السبحة', icon: Icons.radio_button_checked, page: TasbihPage()),
+      (title: 'مواقيت الصلاة', icon: Icons.mosque, page: PrayerPage()),
     ];
     return Scaffold(body: SafeArea(child: LayoutBuilder(builder: (context, size) {
       // Scale the composition as one unit so the home never needs scrolling.
@@ -149,25 +150,23 @@ class HomePage extends StatelessWidget {
               ]))),
           SizedBox(height: 10 * heightScale),
           Container(height: cardHeight, width: double.infinity,
-            decoration: card(), padding: const EdgeInsets.all(6),
-            child: FittedBox(fit: BoxFit.scaleDown, child: SizedBox(
-              width: size.maxWidth - 60, child: Column(mainAxisSize: MainAxisSize.min,
-              children: [
-              const Text('صَدَقَةٌ جَارِيَةٌ', style: TextStyle(
-                color: gold, fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 5),
-              const Text('على روح المغفور له بإذن الله',
-                style: TextStyle(color: cream, fontSize: 13)),
-              const Text('عبدالوكيل عبدالسيد محمد',
-                maxLines: 1, style: TextStyle(color: gold, fontSize: 18,
-                  fontWeight: FontWeight.bold)),
-              const SizedBox(height: 3),
-              Container(width: double.infinity, padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(border: Border.all(color: gold.withValues(alpha: .6)),
-                  borderRadius: BorderRadius.circular(14)),
-                child: const Text('اللَّهُمَّ اغْفِرْ لَهُ وَارْحَمْهُ', textAlign: TextAlign.center,
-                  style: TextStyle(color: cream, fontSize: 14))),
-            ])))),
+            decoration: card(), padding: const EdgeInsets.all(8),
+            child: Row(children: [
+              ClipRRect(borderRadius: BorderRadius.circular(17),
+                child: Image.asset('assets/memorial/father.webp', width: cardHeight * .76,
+                  height: cardHeight - 16, fit: BoxFit.cover)),
+              const SizedBox(width: 10),
+              Expanded(child: FittedBox(fit: BoxFit.scaleDown,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('صَدَقَةٌ جَارِيَةٌ', style: TextStyle(color: gold,
+                    fontSize: 17, fontWeight: FontWeight.bold)),
+                  const Text('على روح المغفور له بإذن الله', style: TextStyle(color: cream)),
+                  const Text('عبدالوكيل عبدالسيد محمد', style: TextStyle(
+                    color: gold, fontSize: 18, fontWeight: FontWeight.bold)),
+                  const Text('اللَّهُمَّ اغْفِرْ لَهُ وَارْحَمْهُ',
+                    style: TextStyle(color: cream)),
+                ]))),
+            ])),
           SizedBox(height: 10 * heightScale),
           Container(height: 108 * heightScale, width: double.infinity,
             decoration: card(), padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -175,7 +174,7 @@ class HomePage extends StatelessWidget {
               const Row(children: [Icon(Icons.auto_stories, color: gold),
                 SizedBox(width: 8), Text('وردك اليوم', style: TextStyle(
                   color: cream, fontSize: 21, fontWeight: FontWeight.bold))]),
-              InkWell(onTap: () => open(const QuranPage(resume: true)),
+              InkWell(onTap: () => open(const MushafReader(resume: true)),
                 child: const Padding(padding: EdgeInsets.symmetric(vertical: 7),
                   child: Row(children: [Icon(Icons.menu_book, color: gold, size: 19),
                     SizedBox(width: 8), Expanded(child: Text('متابعة القرآن',
