@@ -130,7 +130,7 @@ class _PrayerPageState extends State<PrayerPage> {
         Row(children: [
           Expanded(child: DropdownButtonFormField<String>(
             key: ValueKey(selectedCity),
-            initialValue: selectedCity, isExpanded: true,
+            value: selectedCity, isExpanded: true,
             decoration: const InputDecoration(labelText: 'اختر مدينة مصرية', filled: true),
             items: cities.keys.map((name) => DropdownMenuItem(value: name,
               child: Text(name))).toList(),
@@ -139,7 +139,7 @@ class _PrayerPageState extends State<PrayerPage> {
           IconButton.filled(tooltip: 'موقعي الحالي', onPressed: refresh,
             icon: const Icon(Icons.my_location)),
         ]),
-        DropdownButtonFormField<CalculationMethod>(initialValue: method,
+        DropdownButtonFormField<CalculationMethod>(value: method,
           decoration: const InputDecoration(labelText: 'طريقة الحساب', filled: true),
           items: const [
             DropdownMenuItem(value: CalculationMethod.egyptian,
