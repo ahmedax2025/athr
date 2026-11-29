@@ -113,8 +113,11 @@ class _MemorialGateState extends State<MemorialGate> {
                 }),
                 child: SizedBox(width: 112, height: 100,
                   child: Stack(alignment: Alignment.center, children: [
-                    Icon(prayers == 0 ? Icons.favorite_border : Icons.favorite,
-                      size: 108, color: gold),
+                    AnimatedScale(scale: prayers.isOdd ? 1.10 : 1,
+                      duration: const Duration(milliseconds: 190),
+                      curve: Curves.easeOutBack,
+                      child: Icon(prayers == 0 ? Icons.favorite_border : Icons.favorite,
+                        size: 108, color: gold)),
                     Text('اللهم ارحمه\nواغفر له',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: prayers == 0 ? cream : emerald,
@@ -243,14 +246,16 @@ class HomePage extends StatelessWidget {
           SizedBox(height: 10 * heightScale),
           const Align(alignment: Alignment.centerRight,
             child: Text('أبواب الخير', style: TextStyle(
-              color: cream, fontSize: 23, fontWeight: FontWeight.bold))),
+              color: cream, fontFamily: 'NotoNaskhArabic',
+              fontSize: 26, fontWeight: FontWeight.bold))),
           SizedBox(height: 7 * heightScale),
           SizedBox(height: sectionHeight * 2 + 8, child: GridView.builder(
             physics: const NeverScrollableScrollPhysics(), itemCount: sections.length,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8,
               mainAxisExtent: sectionHeight),
-            itemBuilder: (_, i) => InkWell(borderRadius: BorderRadius.circular(18),
+            itemBuilder: (_, i) => _RevealTile(index: i,
+              child: InkWell(borderRadius: BorderRadius.circular(18),
               onTap: () => open(sections[i].page),
               child: Container(decoration: card(18), padding: const EdgeInsets.all(4),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -264,12 +269,13 @@ class HomePage extends StatelessWidget {
                   SizedBox(height: compactTiles ? 2 : 5),
                   FittedBox(fit: BoxFit.scaleDown, child: Text(sections[i].title,
                     textAlign: TextAlign.center, style: const TextStyle(
-                      color: cream, fontSize: 15, fontWeight: FontWeight.bold))),
+                      color: cream, fontFamily: 'NotoNaskhArabic',
+                        fontSize: 18, fontWeight: FontWeight.bold))),
                   if (!compactTiles) FittedBox(fit: BoxFit.scaleDown,
                     child: Text(sections[i].detail,
                       textAlign: TextAlign.center, style: const TextStyle(
                         color: gold, fontSize: 10))),
-                ]))))),
+                ])))))),
           SizedBox(height: 9 * heightScale),
           Row(children: [
             Expanded(child: OutlinedButton(onPressed: () => _unavailable(context,
@@ -286,6 +292,22 @@ class HomePage extends StatelessWidget {
       })),
     ]));
   }
+}
+
+class _RevealTile extends StatelessWidget {
+  const _RevealTile({required this.index, required this.child});
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: Duration(milliseconds: 330 + index * 65),
+    curve: Curves.easeOutCubic,
+    builder: (context, value, child) => Opacity(opacity: value,
+      child: Transform.translate(offset: Offset(0, (1 - value) * 12),
+        child: child)),
+    child: child);
 }
 
 class _HomeOrnament extends StatelessWidget {
