@@ -9,7 +9,7 @@ import 'prayer_tracking.dart';
 const cities = <String, (double, double)>{
   'القاهرة': (30.0444, 31.2357), 'الجيزة': (30.0131, 31.2089),
   'الإسكندرية': (31.2001, 29.9187), 'المنصورة': (31.0409, 31.3785),
-  'أسيوط': (27.1809, 31.1837), 'الأقصر': (25.6872, 32.6396),
+  'أسيوط': (27.1809, 31.1837), 'قنا': (26.1551, 32.7160), 'الأقصر': (25.6872, 32.6396),
   'أسوان': (24.0889, 32.8998),
 };
 
@@ -146,10 +146,12 @@ class _PrayerPageState extends State<PrayerPage> {
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               const Icon(Icons.location_on_outlined, color: gold, size: 20),
               const SizedBox(width: 5),
-              Text(usingDefaultCity ? 'القاهرة افتراضيًا · اختر مدينتك'
+              Flexible(child: Text(usingDefaultCity ? 'القاهرة افتراضيًا · اختر مدينتك'
                 : selectedCity ?? (t == null ? 'اختر مدينة أو حدد موقعك' : 'موقعك الحالي'),
+                textAlign: TextAlign.center, maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: cream, fontSize: 15,
-                  fontWeight: FontWeight.bold)),
+                  fontWeight: FontWeight.bold))),
             ]),
             const SizedBox(height: 16),
             const Text('الصلاة القادمة', style: TextStyle(color: gold)),
@@ -166,7 +168,12 @@ class _PrayerPageState extends State<PrayerPage> {
             const Text('المتبقي على الصلاة', style: TextStyle(color: cream, fontSize: 12)),
           ])),
         const SizedBox(height: 10),
-        Card(color: Colors.white, child: ExpansionTile(
+        Card(color: const Color(0xFFFFF9EC), child: Theme(data: Theme.of(context).copyWith(
+          colorScheme: ColorScheme.fromSeed(seedColor: emerald, brightness: Brightness.light),
+          textTheme: Theme.of(context).textTheme.apply(bodyColor: emerald, displayColor: emerald),
+          inputDecorationTheme: const InputDecorationTheme(
+            labelStyle: TextStyle(color: emerald), floatingLabelStyle: TextStyle(color: emerald))),
+          child: ExpansionTile(
           leading: const Icon(Icons.tune, color: emerald),
           title: const Text('المدينة وطريقة الحساب', style: TextStyle(color: emerald)),
           childrenPadding: const EdgeInsets.all(12),
@@ -198,7 +205,7 @@ class _PrayerPageState extends State<PrayerPage> {
                 await prefs.setString('prayer_method', value.name);
                 if (mounted) { setState(() => method = value); _calculate(coordinates); }
               }),
-          ])),
+          ]))),
         if (error != null) Padding(padding: const EdgeInsets.all(10),
           child: Text(error!, style: const TextStyle(color: emerald))),
         if (loading) const LinearProgressIndicator(),
@@ -219,7 +226,7 @@ class _PrayerPageState extends State<PrayerPage> {
           physics: const NeverScrollableScrollPhysics(),
           itemCount: entries.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2, childAspectRatio: 1.10,
+            crossAxisCount: 2, mainAxisExtent: 155,
             mainAxisSpacing: 9, crossAxisSpacing: 9),
           itemBuilder: (context, i) {
             final item = entries[i];

@@ -1,6 +1,8 @@
 name: Android validation
 on:
   push:
+    branches: [main, feature/polish-responsive-memorial-prayer]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 jobs:

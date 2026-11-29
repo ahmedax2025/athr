@@ -189,7 +189,7 @@ class _MushafReaderState extends State<MushafReader> {
   PageController? controller;
   SharedPreferences? prefs;
   int page = 1;
-  // QCF multiplies the font size by sp. Keep the full Madani page in view.
+  // QCF multiplies its page-specific font size by sp; fit it to the viewport.
   double scale = .90;
   bool eyeComfort = true;
   bool dark = false;
@@ -208,7 +208,9 @@ class _MushafReaderState extends State<MushafReader> {
     setState(() { prefs = p; page = initial; controller = PageController(initialPage: initial - 1);
       eyeComfort = p.getBool('mushaf_eye_comfort') ?? true;
       dark = p.getBool('mushaf_dark') ?? false;
-      bookmarked = p.getInt('mushaf_bookmark') == initial; });
+      bookmarked = p.getInt('mushaf_bookmark') == initial;
+      scale = (p.getDouble('mushaf_scale') ?? .90).clamp(.82, 1.0);
+    });
   }
   @override
   void dispose() { controller?.dispose(); super.dispose(); }
@@ -249,28 +251,53 @@ class _MushafReaderState extends State<MushafReader> {
         ]),
       body: currentController == null ? const Center(child: CircularProgressIndicator()) :
         SafeArea(child: Column(children: [
-          Expanded(child: MediaQuery.withNoTextScaling(child: qcf.PageviewQuran(
-            controller: currentController,
-            initialPageNumber: page, sp: scale, h: .85,
-            theme: dark ? qcf.QcfThemeData.dark() : qcf.QcfThemeData(
-              pageBackgroundColor: paper, verseTextColor: ink,
-              verseNumberColor: const Color(0xFF967C59),
-              basmalaColor: ink, headerTextColor: ink),
-            onPageChanged: (value) { setState(() { page = value;
-              bookmarked = prefs?.getInt('mushaf_bookmark') == value; });
-              prefs?.setInt('mushaf_page', value); }))),
+          Expanded(child: LayoutBuilder(builder: (context, viewport) {
+            // QcfPage uses MediaQuery.size for its inner scroll area.
+            // Match that size to the space left by our bars, not the whole screen.
+            final available = Size(viewport.maxWidth, viewport.maxHeight);
+            final widthFactor = (available.width / 392.0).clamp(.86, 1.08);
+            final lineFactor = (available.height / 760.0).clamp(.72, .90);
+            return MediaQuery(
+              data: MediaQuery.of(context).copyWith(size: available,
+                textScaler: TextScaler.noScaling),
+              child: qcf.PageviewQuran(
+                controller: currentController,
+                initialPageNumber: page,
+                sp: scale * widthFactor,
+                h: lineFactor,
+                theme: dark ? qcf.QcfThemeData.dark() : qcf.QcfThemeData(
+                  pageBackgroundColor: paper, verseTextColor: ink,
+                  verseNumberColor: const Color(0xFF967C59),
+                  basmalaColor: ink, headerTextColor: ink),
+                onPageChanged: (value) {
+                  setState(() {
+                    page = value;
+                    bookmarked = prefs?.getInt('mushaf_bookmark') == value;
+                  });
+                  prefs?.setInt('mushaf_page', value);
+                },
+              ),
+            );
+          })),
           ColoredBox(color: paper, child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             IconButton(tooltip: 'الصفحة السابقة', icon: Icon(Icons.chevron_right, color: ink),
               onPressed: page > 1 ? () => _go(page - 1) : null),
             PopupMenuButton<double>(tooltip: 'تكبير أو تصغير',
-              onSelected: (value) => setState(() => scale = value),
+              onSelected: (value) {
+                setState(() => scale = value);
+                prefs?.setDouble('mushaf_scale', value);
+              },
               itemBuilder: (_) => const [
                 PopupMenuItem(value: .82, child: Text('خط أصغر')),
                 PopupMenuItem(value: .90, child: Text('الحجم الطبيعي')),
                 PopupMenuItem(value: 1.0, child: Text('خط أكبر')),
               ],
               child: Padding(padding: const EdgeInsets.all(12),
-                child: Text('$page / 604', style: TextStyle(color: ink)))),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('$page / 604', style: TextStyle(color: ink,
+                    fontWeight: FontWeight.bold)),
+                  Text('حجم الخط', style: TextStyle(color: ink, fontSize: 10)),
+                ]))),
             IconButton(tooltip: 'الصفحة التالية', icon: Icon(Icons.chevron_left, color: ink),
               onPressed: page < 604 ? () => _go(page + 1) : null),
           ])),

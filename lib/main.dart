@@ -57,9 +57,11 @@ class _MemorialGateState extends State<MemorialGate> {
     const heading = TextStyle(color: gold, fontFamily: 'Amiri',
       fontWeight: FontWeight.bold);
     return Scaffold(body: SafeArea(child: LayoutBuilder(builder: (context, bounds) =>
-      Center(child: FittedBox(fit: BoxFit.scaleDown,
-        child: SizedBox(width: 390, height: 1020,
-          child: Column(children: [
+      Center(child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 430),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
             const SizedBox(height: 14),
             const Align(alignment: Alignment.centerLeft,
               child: Padding(padding: EdgeInsets.only(left: 28),
@@ -71,17 +73,18 @@ class _MemorialGateState extends State<MemorialGate> {
             const Text('ذِكْرَى طَيِّبَةٌ، وَدُعَاءٌ لَا يَنْقَطِعُ',
               style: TextStyle(color: cream, fontSize: 12)),
             const SizedBox(height: 12),
-            Container(width: 360, height: 315,
+            Container(width: double.infinity, height: 340,
+              padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(color: const Color(0xFF155647),
                 borderRadius: BorderRadius.circular(25),
                 border: Border.all(color: gold, width: 1),
                 boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .26),
                   blurRadius: 22, offset: const Offset(0, 10))]),
-              child: Center(child: ClipRRect(borderRadius: BorderRadius.circular(12),
-                child: Image.asset('assets/memorial/father.webp',
-                  width: 270, height: 305, fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const Icon(Icons.favorite_border,
-                    color: gold, size: 80))))),
+              child: ClipRRect(borderRadius: BorderRadius.circular(18),
+                child: SizedBox.expand(child: Image.asset('assets/memorial/father.webp',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Center(child: Icon(Icons.favorite_border,
+                    color: gold, size: 80)))))),
             const SizedBox(height: 9),
             const Text('صَدَقَةٌ جَارِيَةٌ', style: TextStyle(color: gold,
               fontFamily: 'Amiri', fontSize: 23, fontWeight: FontWeight.bold)),
@@ -91,7 +94,7 @@ class _MemorialGateState extends State<MemorialGate> {
               style: TextStyle(color: gold, fontFamily: 'Amiri',
                 fontSize: 28, fontWeight: FontWeight.bold)),
             const SizedBox(height: 7),
-            Container(width: 344, height: 128, padding: const EdgeInsets.all(8),
+            Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
               decoration: BoxDecoration(color: const Color(0xFF125044),
                 borderRadius: BorderRadius.circular(17),
                 border: Border.all(color: gold.withValues(alpha: .5))),
