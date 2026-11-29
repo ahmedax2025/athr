@@ -50,42 +50,85 @@ class _MemorialGateState extends State<MemorialGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (showWelcome == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (showWelcome == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     if (!showWelcome!) return const HomePage();
-    return Scaffold(body: SafeArea(child: Column(children: [
-        const SizedBox(height: 18),
-        const Text('أثر لا ينقطع', style: TextStyle(color: gold, fontSize: 29, fontWeight: FontWeight.bold)),
-        const Spacer(),
-        Flexible(flex: 7, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: ClipRRect(borderRadius: BorderRadius.circular(28), child: Image.asset(
-            'assets/memorial/father.webp', fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => const Center(child: Icon(Icons.favorite_border, color: gold, size: 100)))))),
-        const Spacer(),
-        const Text('صدقة جارية على روح المغفور له بإذن الله',
-          textAlign: TextAlign.center, style: TextStyle(color: cream, fontSize: 16)),
-        const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text(
-          'عبدالوكيل عبدالسيد محمد', textAlign: TextAlign.center,
-          style: TextStyle(color: gold, fontSize: 24, fontWeight: FontWeight.bold))),
-        const SizedBox(height: 12),
-        const Text('اللهم اغفر له وارحمه', style: TextStyle(color: cream, fontSize: 20)),
-        const SizedBox(height: 12),
-        Semantics(button: true, label: 'ادع له، $prayers من ثلاث ضغطات', child: IconButton(
-          iconSize: 65, color: gold,
-          icon: Icon(prayers == 0 ? Icons.favorite_border : Icons.favorite),
-          onPressed: () {
-            if (prayers == 2) {
-              setState(() => showWelcome = false);
-            } else {
-              setState(() => prayers++);
-            }
-          })),
-        Text('اضغط على القلب للدعاء  ${prayers.clamp(0, 3)}/3',
-          style: const TextStyle(color: cream)),
-        const SizedBox(height: 12),
-        TextButton(onPressed: () => setState(() => showWelcome = false),
-          child: const Text('الدخول إلى التطبيق')),
-        const SizedBox(height: 12),
-      ])));
+    const heading = TextStyle(color: gold, fontFamily: 'NotoNaskhArabic',
+      fontWeight: FontWeight.bold);
+    return Scaffold(body: SafeArea(child: LayoutBuilder(builder: (context, bounds) =>
+      Center(child: FittedBox(fit: BoxFit.scaleDown,
+        child: SizedBox(width: 390, height: 810,
+          child: Column(children: [
+            const SizedBox(height: 14),
+            const Align(alignment: Alignment.centerLeft,
+              child: Padding(padding: EdgeInsets.only(left: 28),
+                child: Icon(Icons.brightness_5_outlined, color: gold, size: 25))),
+            const SizedBox(height: 10),
+            const Icon(Icons.auto_awesome, color: gold, size: 29),
+            const Text('أَثَرٌ لَا يَنْقَطِعُ', style: TextStyle(color: gold,
+              fontFamily: 'NotoNaskhArabic', fontSize: 31, fontWeight: FontWeight.bold)),
+            const Text('ذِكْرَى طَيِّبَةٌ، وَدُعَاءٌ لَا يَنْقَطِعُ',
+              style: TextStyle(color: cream, fontSize: 12)),
+            const SizedBox(height: 17),
+            Container(width: 344, height: 207,
+              decoration: BoxDecoration(color: const Color(0xFF155647),
+                borderRadius: BorderRadius.circular(25),
+                border: Border.all(color: gold, width: 1),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .26),
+                  blurRadius: 22, offset: const Offset(0, 10))]),
+              child: Center(child: ClipRRect(borderRadius: BorderRadius.circular(4),
+                child: Image.asset('assets/memorial/father.webp',
+                  width: 174, height: 198, fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(Icons.favorite_border,
+                    color: gold, size: 80))))),
+            const SizedBox(height: 15),
+            const Text('صَدَقَةٌ جَارِيَةٌ', style: TextStyle(color: gold,
+              fontFamily: 'NotoNaskhArabic', fontSize: 23, fontWeight: FontWeight.bold)),
+            const Text('على روح المغفور له بإذن الله',
+              style: TextStyle(color: cream, fontSize: 15)),
+            const Text('عبدالوكيل عبدالسيد محمد',
+              style: TextStyle(color: gold, fontFamily: 'NotoNaskhArabic',
+                fontSize: 28, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            Container(width: 344, height: 86, padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: const Color(0xFF125044),
+                borderRadius: BorderRadius.circular(17),
+                border: Border.all(color: gold.withValues(alpha: .5))),
+              child: const Column(mainAxisAlignment: MainAxisAlignment.center,
+                children: [Icon(Icons.menu_book, color: gold, size: 20),
+                  Text('اللهم اغفر له وارحمه وعافه واعف عنه، وأكرم نزله\nووسع مدخله',
+                    textAlign: TextAlign.center, style: TextStyle(
+                      color: cream, fontSize: 13, height: 1.5))])),
+            const SizedBox(height: 7),
+            const Text('دعوة من القلب', style: heading),
+            const SizedBox(height: 8),
+            Semantics(button: true, label: 'اللهم ارحمه واغفر له، ${prayers} من ثلاث ضغطات',
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => setState(() {
+                  prayers++;
+                  if (prayers >= 3) showWelcome = false;
+                }),
+                child: SizedBox(width: 112, height: 100,
+                  child: Stack(alignment: Alignment.center, children: [
+                    Icon(prayers == 0 ? Icons.favorite_border : Icons.favorite,
+                      size: 108, color: gold),
+                    Text('اللهم ارحمه\nواغفر له',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: prayers == 0 ? cream : emerald,
+                        fontFamily: 'NotoNaskhArabic',
+                        fontSize: 17, fontWeight: FontWeight.bold)),
+                  ])))),
+            Text('$prayers/3', style: const TextStyle(color: gold,
+              fontSize: 22, fontWeight: FontWeight.bold)),
+            const Text('اضغط على القلب 3 مرات للدخول إلى أبواب الخير',
+              style: TextStyle(color: cream, fontSize: 11)),
+            const Spacer(),
+            const Text('قرآن كريم  ·  حصن المسلم  ·  ختمات جماعية',
+              style: TextStyle(color: cream, fontSize: 10)),
+            const SizedBox(height: 8),
+          ]))))));
   }
 }
 

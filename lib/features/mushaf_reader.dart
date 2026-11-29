@@ -189,7 +189,7 @@ class _MushafReaderState extends State<MushafReader> {
   PageController? controller;
   SharedPreferences? prefs;
   int page = 1;
-  double scale = 1;
+  double scale = 1.28;
   bool eyeComfort = true;
   bool dark = false;
   bool bookmarked = false;
@@ -249,7 +249,7 @@ class _MushafReaderState extends State<MushafReader> {
       body: currentController == null ? const Center(child: CircularProgressIndicator()) :
         SafeArea(child: Column(children: [
           Expanded(child: qcf.PageviewQuran(controller: currentController,
-            initialPageNumber: page, sp: scale,
+            initialPageNumber: page, sp: scale, h: 1.18,
             theme: dark ? qcf.QcfThemeData.dark() : qcf.QcfThemeData(
               pageBackgroundColor: paper, verseTextColor: ink,
               verseNumberColor: const Color(0xFF967C59),
@@ -263,9 +263,9 @@ class _MushafReaderState extends State<MushafReader> {
             PopupMenuButton<double>(tooltip: 'تكبير أو تصغير',
               onSelected: (value) => setState(() => scale = value),
               itemBuilder: (_) => const [
-                PopupMenuItem(value: .85, child: Text('خط أصغر')),
-                PopupMenuItem(value: 1.0, child: Text('الحجم الطبيعي')),
-                PopupMenuItem(value: 1.15, child: Text('خط أكبر')),
+                PopupMenuItem(value: 1.45, child: Text('خط أصغر')),
+                PopupMenuItem(value: 1.28, child: Text('الحجم الطبيعي')),
+                PopupMenuItem(value: 1.12, child: Text('خط أكبر')),
               ],
               child: Padding(padding: const EdgeInsets.all(12),
                 child: Text('$page / 604', style: TextStyle(color: ink)))),
