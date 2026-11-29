@@ -58,7 +58,7 @@ class _MemorialGateState extends State<MemorialGate> {
       fontWeight: FontWeight.bold);
     return Scaffold(body: SafeArea(child: LayoutBuilder(builder: (context, bounds) =>
       Center(child: FittedBox(fit: BoxFit.scaleDown,
-        child: SizedBox(width: 390, height: 930,
+        child: SizedBox(width: 390, height: 985,
           child: Column(children: [
             const SizedBox(height: 14),
             const Align(alignment: Alignment.centerLeft,
@@ -91,7 +91,7 @@ class _MemorialGateState extends State<MemorialGate> {
               style: TextStyle(color: gold, fontFamily: 'NotoNaskhArabic',
                 fontSize: 28, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
-            Container(width: 344, height: 112, padding: const EdgeInsets.all(8),
+            Container(width: 344, height: 126, padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(color: const Color(0xFF125044),
                 borderRadius: BorderRadius.circular(17),
                 border: Border.all(color: gold.withValues(alpha: .5))),
@@ -105,6 +105,7 @@ class _MemorialGateState extends State<MemorialGate> {
             const SizedBox(height: 8),
             Semantics(button: true, label: 'اللهم ارحمه واغفر له، $prayers من ثلاث ضغطات',
               child: InkWell(
+                key: const Key('memorial-heart'),
                 customBorder: const CircleBorder(),
                 onTap: () => setState(() {
                   prayers++;
@@ -343,10 +344,13 @@ class TasbihPage extends StatefulWidget {
 }
 
 class _TasbihPageState extends State<TasbihPage> {
-  static const phrases = ['سبحان الله', 'الحمد لله', 'الله أكبر', 'لا إله إلا الله'];
-  String phrase = phrases.first;
+  static const defaults = ['سبحان الله', 'الحمد لله', 'الله أكبر',
+    'لا إله إلا الله', 'اللهم صل على محمد'];
+  String phrase = defaults.first;
+  List<String> phrases = [...defaults];
   int count = 0;
   int goal = 33;
+  int total = 0;
   SharedPreferences? prefs;
 
   @override
@@ -354,68 +358,162 @@ class _TasbihPageState extends State<TasbihPage> {
   Future<void> _load() async {
     final value = await SharedPreferences.getInstance();
     if (!mounted) return;
-    setState(() { prefs = value; phrase = value.getString('tasbih_phrase') ?? phrases.first;
-      count = value.getInt('tasbih_$phrase') ?? 0; goal = value.getInt('tasbih_goal') ?? 33; });
+    setState(() {
+      prefs = value;
+      phrases = [...defaults, ...(value.getStringList('tasbih_custom') ?? [])];
+      phrase = value.getString('tasbih_phrase') ?? defaults.first;
+      if (!phrases.contains(phrase)) phrase = defaults.first;
+      count = value.getInt('tasbih_$phrase') ?? 0;
+      goal = value.getInt('tasbih_goal') ?? 33;
+      total = value.getInt('tasbih_total') ?? 0;
+    });
   }
-  void _change(int value) { setState(() => count = (count + value).clamp(0, 2147483647));
-    prefs?.setInt('tasbih_$phrase', count); }
+
+  void _change(int amount) {
+    if (amount < 0 && count == 0) return;
+    setState(() {
+      count = (count + amount).clamp(0, 2147483647);
+      if (amount > 0) total += amount;
+    });
+    prefs?.setInt('tasbih_$phrase', count);
+    if (amount > 0) prefs?.setInt('tasbih_total', total);
+  }
+
+  Future<void> _addPhrase() async {
+    final input = TextEditingController();
+    final added = await showDialog<String>(context: context, builder: (dialog) =>
+      AlertDialog(title: const Text('إضافة ذكر خاص'),
+        content: TextField(controller: input, maxLength: 500, maxLines: 3,
+          decoration: const InputDecoration(hintText: 'اكتب الذكر كاملًا')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog),
+            child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, input.text.trim()),
+            child: const Text('إضافة')),
+        ]));
+    input.dispose();
+    if (!mounted || added == null || added.isEmpty) return;
+    if (phrases.contains(added)) {
+      setState(() { phrase = added; count = prefs?.getInt('tasbih_$added') ?? 0; });
+      return;
+    }
+    setState(() { phrases.add(added); phrase = added; count = 0; });
+    prefs?.setStringList('tasbih_custom', phrases.skip(defaults.length).toList());
+    prefs?.setString('tasbih_phrase', added);
+  }
+
+  void _setGoal(int value) {
+    setState(() => goal = value);
+    prefs?.setInt('tasbih_goal', value);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: cream,
     appBar: AppBar(backgroundColor: emerald,
-      title: const Text('السبحة الإلكترونية', style: TextStyle(color: cream))),
-    body: SafeArea(child: Padding(padding: const EdgeInsets.all(16),
-      child: Column(children: [
-        Container(padding: const EdgeInsets.symmetric(horizontal: 16),
+      title: const Text('السبحة الإلكترونية', style: TextStyle(
+        color: cream, fontFamily: 'NotoNaskhArabic',
+        fontWeight: FontWeight.bold, fontSize: 26))),
+    body: SafeArea(child: LayoutBuilder(builder: (context, bounds) {
+      final compact = bounds.maxHeight < 680;
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(color: Colors.white,
-            border: Border.all(color: gold), borderRadius: BorderRadius.circular(20)),
-          child: DropdownButton<String>(isExpanded: true, value: phrase,
-            dropdownColor: cream, style: const TextStyle(color: emerald, fontSize: 20),
-            items: phrases.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-            onChanged: (p) {
-              if (p == null) return;
-              setState(() { phrase = p; count = prefs?.getInt('tasbih_$p') ?? 0; });
-              prefs?.setString('tasbih_phrase', p);
-            })),
+            border: Border.all(color: gold),
+            borderRadius: BorderRadius.circular(20)),
+          child: Row(children: [
+            IconButton.filled(tooltip: 'إضافة ذكر خاص', onPressed: _addPhrase,
+              icon: const Icon(Icons.add)),
+            const SizedBox(width: 9),
+            Expanded(child: DropdownButton<String>(
+              isExpanded: true, value: phrase, underline: const SizedBox.shrink(),
+              dropdownColor: cream,
+              style: const TextStyle(color: emerald, fontFamily: 'NotoNaskhArabic',
+                fontSize: 21, fontWeight: FontWeight.bold),
+              items: phrases.map((p) => DropdownMenuItem(
+                value: p, child: Text(p, maxLines: 1,
+                  overflow: TextOverflow.ellipsis))).toList(),
+              onChanged: (p) {
+                if (p == null) return;
+                setState(() { phrase = p; count = prefs?.getInt('tasbih_$p') ?? 0; });
+                prefs?.setString('tasbih_phrase', p);
+              })),
+          ])),
         const SizedBox(height: 12),
-        Expanded(child: Container(width: double.infinity,
-          decoration: BoxDecoration(color: green, border: Border.all(color: gold),
-            borderRadius: BorderRadius.circular(27)),
+        Container(height: compact ? 410 : 500, width: double.infinity,
+          padding: const EdgeInsets.all(17),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [Color(0xFF19705B), Color(0xFF0E5143), emerald]),
+            border: Border.all(color: gold, width: 1.4),
+            borderRadius: BorderRadius.circular(29),
+            boxShadow: [BoxShadow(color: emerald.withValues(alpha: .2),
+              blurRadius: 22, offset: const Offset(0, 12))]),
           child: Column(children: [
+            Text(phrase, maxLines: compact ? 2 : 4,
+              overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+              style: const TextStyle(color: cream, fontFamily: 'NotoNaskhArabic',
+                fontSize: 24, height: 1.45, fontWeight: FontWeight.bold)),
             const Spacer(),
-            Semantics(button: true, label: 'التسبيح، العدد $count', child: InkWell(
-              onTap: () => _change(1), customBorder: const CircleBorder(),
-              child: Container(width: 220, height: 220,
-                decoration: BoxDecoration(shape: BoxShape.circle,
-                  border: Border.all(color: gold, width: 2.5)),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(phrase, style: const TextStyle(color: gold, fontSize: 26,
-                    fontWeight: FontWeight.bold)),
-                  Text('$count', style: const TextStyle(color: cream, fontSize: 60,
-                    fontWeight: FontWeight.bold)),
-                  Text('الهدف: $goal', style: const TextStyle(color: gold)),
-                ])))),
+            Semantics(button: true, label: 'التسبيح، العدد $count',
+              child: InkWell(key: const Key('tasbih-tap'),
+                onTap: () => _change(1),
+                customBorder: const CircleBorder(),
+                child: AnimatedContainer(duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  width: compact ? 210 : 245, height: compact ? 210 : 245,
+                  decoration: BoxDecoration(shape: BoxShape.circle,
+                    gradient: LinearGradient(begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: goal > 0 && count >= goal
+                        ? [const Color(0xFFD7B875), const Color(0xFFBA9048)]
+                        : [const Color(0xFF135B4B), emerald]),
+                    border: Border.all(color: gold, width: 2.5),
+                    boxShadow: [BoxShadow(color: gold.withValues(alpha: .17),
+                      blurRadius: 22)]),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.auto_awesome, color: gold, size: 20),
+                      AnimatedSwitcher(duration: const Duration(milliseconds: 130),
+                        transitionBuilder: (child, animation) =>
+                          ScaleTransition(scale: animation, child: child),
+                        child: Text('$count', key: ValueKey(count),
+                          style: TextStyle(color: goal > 0 && count >= goal
+                            ? emerald : cream, fontSize: 65,
+                            fontWeight: FontWeight.bold))),
+                      Text(goal == 0 ? 'عدّ مفتوح' : 'الهدف: $goal',
+                        style: TextStyle(color: goal > 0 && count >= goal
+                          ? emerald : gold)),
+                    ])))),
             const Spacer(),
-            const Padding(padding: EdgeInsets.only(bottom: 17),
-              child: Text('اضغط على الدائرة للتسبيح',
-                style: TextStyle(color: gold))),
-          ]))),
-        const SizedBox(height: 14),
-        Wrap(spacing: 7, children: [33, 100, 1000].map((n) => ChoiceChip(
-          label: Text('$n'), selected: goal == n,
-          onSelected: (_) { setState(() => goal = n);
-            prefs?.setInt('tasbih_goal', n); })).toList()),
+            const Text('المس الدائرة للتسبيح',
+              style: TextStyle(color: gold, fontSize: 14)),
+          ])),
+        const SizedBox(height: 15),
+        Row(children: [33, 100, 1000, 0].map((n) =>
+          Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: ChoiceChip(label: Text(n == 0 ? 'مفتوح' : '$n'),
+              selected: goal == n, onSelected: (_) => _setGoal(n),
+              selectedColor: gold, backgroundColor: emerald,
+              labelStyle: TextStyle(color: goal == n ? emerald : cream))))).toList()),
+        const SizedBox(height: 10),
+        Center(child: Text('✦  إجمالي التسبيحات: $total',
+          style: const TextStyle(color: emerald, fontWeight: FontWeight.bold))),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           TextButton(onPressed: () => _change(-1), child: const Text('تراجع')),
           TextButton(onPressed: () async {
             final reset = await showDialog<bool>(context: context, builder: (dialog) =>
               AlertDialog(title: const Text('تصفير السبحة؟'),
                 actions: [
-                  TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('إلغاء')),
-                  FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('تصفير')),
+                  TextButton(onPressed: () => Navigator.pop(dialog, false),
+                    child: const Text('إلغاء')),
+                  FilledButton(onPressed: () => Navigator.pop(dialog, true),
+                    child: const Text('تصفير')),
                 ]));
             if (reset == true && mounted) _change(-count);
           }, child: const Text('تصفير')),
         ]),
-      ]))));
+      ]);
+    })));
 }

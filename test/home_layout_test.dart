@@ -14,11 +14,11 @@ void main() {
     });
     await tester.pumpWidget(const AthrApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.favorite_border));
+    await tester.tap(find.byKey(const Key('memorial-heart')));
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.favorite));
+    await tester.tap(find.byKey(const Key('memorial-heart')));
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.favorite));
+    await tester.tap(find.byKey(const Key('memorial-heart')));
     await tester.pumpAndSettle();
     expect(find.text('أبواب الخير'), findsOneWidget);
     expect(tester.takeException(), isNull);
