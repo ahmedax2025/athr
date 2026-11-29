@@ -3,7 +3,7 @@ import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../main.dart' show emerald, green, gold, cream;
+import '../main.dart' show emerald, gold, cream;
 import 'prayer_tracking.dart';
 
 const cities = <String, (double, double)>{
