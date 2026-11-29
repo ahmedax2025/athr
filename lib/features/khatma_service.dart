@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'part_distribution.dart';
 
 class KhatmaService {
   KhatmaService._();
@@ -85,15 +86,29 @@ class KhatmaService {
       final members = List<String>.from(roomData['memberIds'] as List);
       if (members.length >= (roomData['capacity'] as int)) throw StateError('اكتمل العدد');
       if (members.contains(applicant)) throw StateError('هذا الشخص مشترك بالفعل');
-      final assignments = Map<String, dynamic>.from(roomData['assignments'] as Map);
+      final assignments = Map<String, String>.from(roomData['assignments'] as Map);
       final auto = roomData['distribution'] == 'auto';
-      final part = auto ? List.generate(30, (i) => i + 1)
-          .where((n) => !assignments.containsKey('$n')).firstOrNull : null;
-      if (part != null) assignments['$part'] = applicant;
+      final oldMembers = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      if (auto) {
+        for (final id in members) {
+          oldMembers[id] = await tx.get(room.collection('members').doc(id));
+        }
+      }
       members.add(applicant);
+      final balanced = auto ? distributeParts(members, existing: assignments,
+        completed: Set<int>.from(roomData['completedParts'] as List)) : assignments;
       tx.update(room, {'memberIds': members, 'memberCount': members.length,
-        'assignments': assignments});
-      tx.set(member, {'name': requestData!['name'], 'parts': part == null ? <int>[] : [part],
+        'assignments': balanced});
+      if (auto) {
+        for (final entry in oldMembers.entries) {
+          final parts = List.generate(30, (i) => i + 1)
+            .where((part) => balanced['$part'] == entry.key).toList();
+          tx.update(entry.value.reference, {'parts': parts});
+        }
+      }
+      final newParts = List.generate(30, (i) => i + 1)
+        .where((part) => balanced['$part'] == applicant).toList();
+      tx.set(member, {'name': requestData!['name'], 'parts': newParts,
         'completed': <int>[], 'joinedAt': FieldValue.serverTimestamp()});
       tx.update(request, {'status': 'approved'});
     });

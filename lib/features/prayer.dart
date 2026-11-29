@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import '../main.dart' show green, gold, cream;
+import 'prayer_tracking.dart';
 
 class PrayerPage extends StatefulWidget {
   const PrayerPage({super.key});
@@ -41,7 +42,11 @@ class _PrayerPageState extends State<PrayerPage> {
     final entries = t == null ? <(String, DateTime)>[] : [
       ('الفجر', t.fajr), ('الشروق', t.sunrise), ('الظهر', t.dhuhr),
       ('العصر', t.asr), ('المغرب', t.maghrib), ('العشاء', t.isha)];
-    return Scaffold(appBar: AppBar(title: const Text('مواقيت الصلاة')),
+    return Scaffold(appBar: AppBar(title: const Text('مواقيت الصلاة'), actions: [
+      IconButton(tooltip: 'متابعة الصلاة', icon: const Icon(Icons.fact_check_outlined),
+        onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
+          builder: (_) => const PrayerTrackingPage()))),
+    ]),
       body: Padding(padding: const EdgeInsets.all(18), child: Column(children: [
         const Icon(Icons.mosque, color: gold, size: 55),
         const SizedBox(height: 8),
@@ -54,6 +59,10 @@ class _PrayerPageState extends State<PrayerPage> {
         if (loading) const CircularProgressIndicator(),
         const SizedBox(height: 15),
         FilledButton(onPressed: refresh, child: Text(t == null ? 'حدد موقعي' : 'تحديث المواقيت')),
+        TextButton.icon(icon: const Icon(Icons.fact_check_outlined),
+          label: const Text('متابعة الصلوات الخمس'),
+          onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
+            builder: (_) => const PrayerTrackingPage()))),
         const SizedBox(height: 15),
         Expanded(child: ListView(children: entries.map((e) => Card(color: green,
           child: ListTile(title: Text(e.$1, style: const TextStyle(color: cream)),
