@@ -9,6 +9,7 @@ void main() {
 
   testWidgets('Hisn chapter opens its first dhikr directly', (tester) async {
     SharedPreferences.setMockInitialValues({});
+    await HisnCorpus.load();
     await tester.pumpWidget(const MaterialApp(home: HisnPage()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('أذكار الاستيقاظ من النوم'));
