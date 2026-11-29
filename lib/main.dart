@@ -57,7 +57,7 @@ class _MemorialGateState extends State<MemorialGate> {
         Flexible(flex: 7, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24),
           child: ClipRRect(borderRadius: BorderRadius.circular(28), child: Image.asset(
             'assets/memorial/father.png', fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => const Center(child: Icon(Icons.favorite_border, color: gold, size: 100))))),
+            errorBuilder: (_, _, _) => const Center(child: Icon(Icons.favorite_border, color: gold, size: 100)))))),
         const Spacer(),
         const Text('صدقة جارية على روح المغفور له بإذن الله',
           textAlign: TextAlign.center, style: TextStyle(color: cream, fontSize: 16)),
