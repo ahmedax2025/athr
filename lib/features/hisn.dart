@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../main.dart' show emerald, green, gold, cream;
+import '../main.dart' show emerald, gold, cream;
 
 class HisnEntry {
   const HisnEntry(this.id, this.chapter, this.reference, this.arabic);
