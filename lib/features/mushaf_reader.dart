@@ -106,6 +106,8 @@ class _MushafReaderState extends State<MushafReader> {
   int page = 1;
   double scale = 1;
   bool eyeComfort = true;
+  bool dark = false;
+  bool bookmarked = false;
 
   @override
   void initState() {
@@ -118,7 +120,9 @@ class _MushafReaderState extends State<MushafReader> {
       .clamp(1, 604);
     if (!mounted) return;
     setState(() { prefs = p; page = initial; controller = PageController(initialPage: initial - 1);
-      eyeComfort = p.getBool('mushaf_eye_comfort') ?? true; });
+      eyeComfort = p.getBool('mushaf_eye_comfort') ?? true;
+      dark = p.getBool('mushaf_dark') ?? false;
+      bookmarked = p.getInt('mushaf_bookmark') == initial; });
   }
   @override
   void dispose() { controller?.dispose(); super.dispose(); }
@@ -130,37 +134,58 @@ class _MushafReaderState extends State<MushafReader> {
   Widget build(BuildContext context) {
     final currentController = controller;
     final surah = (qcf.getPageData(page).first['surah'] as num).toInt();
-    return Scaffold(backgroundColor: cream,
+    final paper = dark ? const Color(0xFF1E1E1E) :
+      eyeComfort ? const Color(0xFFF1E7D0) : const Color(0xFFFFFBF2);
+    final ink = dark ? cream : const Color(0xFF302B24);
+    return Scaffold(backgroundColor: paper,
       appBar: AppBar(backgroundColor: emerald,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('المصحف العثماني', style: TextStyle(fontSize: 18)),
-          Text('سورة ${qcf.getSurahNameArabic(surah)}',
-            style: const TextStyle(color: gold, fontSize: 12)),
-        ]), actions: [
-          IconButton(tooltip: 'راحة العين', icon: Icon(eyeComfort ? Icons.wb_sunny_outlined : Icons.nights_stay_outlined),
+        titleSpacing: 0,
+        title: Text('سورة ${qcf.getSurahNameArabic(surah)}', maxLines: 1,
+          overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15)),
+        actions: [
+          IconButton(tooltip: 'القائمة', icon: const Icon(Icons.menu_book_outlined, size: 20),
+            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
+              builder: (_) => const MushafEntryPage()))),
+          IconButton(tooltip: 'راحة العين', icon: Icon(
+            eyeComfort ? Icons.visibility : Icons.visibility_outlined, size: 20,
+            color: eyeComfort ? gold : cream),
             onPressed: () { setState(() => eyeComfort = !eyeComfort);
               prefs?.setBool('mushaf_eye_comfort', eyeComfort); }),
-          IconButton(tooltip: 'فهرس السور', icon: const Icon(Icons.list),
-            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
-              builder: (_) => const SurahIndexPage()))),
+          IconButton(tooltip: 'الوضع الليلي', icon: Icon(Icons.nightlight_round,
+            size: 20, color: dark ? gold : cream),
+            onPressed: () { setState(() => dark = !dark);
+              prefs?.setBool('mushaf_dark', dark); }),
+          IconButton(tooltip: 'حفظ علامة الصفحة', icon: Icon(
+            bookmarked ? Icons.bookmark : Icons.bookmark_border, size: 20,
+            color: bookmarked ? gold : cream),
+            onPressed: () { prefs?.setInt('mushaf_bookmark', page);
+              setState(() => bookmarked = true); }),
         ]),
       body: currentController == null ? const Center(child: CircularProgressIndicator()) :
         SafeArea(child: Column(children: [
           Expanded(child: qcf.PageviewQuran(controller: currentController,
             initialPageNumber: page, sp: scale,
-            theme: eyeComfort ? qcf.QcfThemeData.sepia() : const qcf.QcfThemeData(),
-            onPageChanged: (value) { setState(() => page = value);
+            theme: dark ? qcf.QcfThemeData.dark() : qcf.QcfThemeData(
+              pageBackgroundColor: paper, verseTextColor: ink,
+              verseNumberColor: const Color(0xFF967C59),
+              basmalaColor: ink, headerTextColor: ink),
+            onPageChanged: (value) { setState(() { page = value;
+              bookmarked = prefs?.getInt('mushaf_bookmark') == value; });
               prefs?.setInt('mushaf_page', value); })),
-          ColoredBox(color: green, child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-            IconButton(tooltip: 'تكبير', icon: const Icon(Icons.zoom_in, color: gold),
-              onPressed: () => setState(() => scale = (scale + .08).clamp(.8, 1.3))),
-            IconButton(tooltip: 'الصفحة السابقة', icon: const Icon(Icons.chevron_right, color: cream),
+          ColoredBox(color: paper, child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+            IconButton(tooltip: 'الصفحة السابقة', icon: Icon(Icons.chevron_right, color: ink),
               onPressed: page > 1 ? () => _go(page - 1) : null),
-            Text('$page / 604', style: const TextStyle(color: gold)),
-            IconButton(tooltip: 'الصفحة التالية', icon: const Icon(Icons.chevron_left, color: cream),
+            PopupMenuButton<double>(tooltip: 'تكبير أو تصغير',
+              onSelected: (value) => setState(() => scale = value),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: .85, child: Text('خط أصغر')),
+                PopupMenuItem(value: 1.0, child: Text('الحجم الطبيعي')),
+                PopupMenuItem(value: 1.15, child: Text('خط أكبر')),
+              ],
+              child: Padding(padding: const EdgeInsets.all(12),
+                child: Text('$page / 604', style: TextStyle(color: ink)))),
+            IconButton(tooltip: 'الصفحة التالية', icon: Icon(Icons.chevron_left, color: ink),
               onPressed: page < 604 ? () => _go(page + 1) : null),
-            IconButton(tooltip: 'تصغير', icon: const Icon(Icons.zoom_out, color: gold),
-              onPressed: () => setState(() => scale = (scale - .08).clamp(.8, 1.3))),
           ])),
         ])));
   }

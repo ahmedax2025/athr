@@ -32,6 +32,8 @@ jobs:
           s=s.replace('minSdk = flutter.minSdkVersion', 'minSdk = 23')
           s=s.replace('ndkVersion = flutter.ndkVersion', 'ndkVersion = "27.0.12077973"')
           s=s.replace('buildTypes {', 'buildTypes {\n        getByName("debug") { applicationIdSuffix = ".preview" }', 1)
+          s=s.replace('getByName("debug") { applicationIdSuffix = ".preview" }',
+            'getByName("debug") { applicationIdSuffix = ".preview" }\n        getByName("release") { applicationIdSuffix = ".preview" }', 1)
           if 'applicationIdSuffix = ".preview"' not in s:
               raise SystemExit('Safe debug package suffix was not set')
           if 'minSdk = 23' not in s or 'ndkVersion = "27.0.12077973"' not in s:
@@ -51,13 +53,14 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build apk --debug
+      - name: Build smaller ARM preview APK
+        run: flutter build apk --release --target-platform android-arm,android-arm64
       - name: Build AAB for unsigned validation
         run: flutter build appbundle --debug
       - uses: actions/upload-artifact@v4
         with:
-          name: athr-android-debug
+          name: athr-android-preview
           path: |
-            build/app/outputs/flutter-apk/app-debug.apk
+            build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/debug/app-debug.aab
           retention-days: 7
