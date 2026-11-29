@@ -31,6 +31,9 @@ jobs:
               raise SystemExit('Android package ID was not set')
           s=s.replace('minSdk = flutter.minSdkVersion', 'minSdk = 23')
           s=s.replace('ndkVersion = flutter.ndkVersion', 'ndkVersion = "27.0.12077973"')
+          s=s.replace('buildTypes {', 'buildTypes {\n        getByName("debug") { applicationIdSuffix = ".preview" }', 1)
+          if 'applicationIdSuffix = ".preview"' not in s:
+              raise SystemExit('Safe debug package suffix was not set')
           if 'minSdk = 23' not in s or 'ndkVersion = "27.0.12077973"' not in s:
               raise SystemExit('Android SDK requirements were not set')
           p.write_text(s)
