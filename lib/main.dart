@@ -114,6 +114,7 @@ class HomePage extends StatelessWidget {
       final heightScale = (size.maxHeight / 850).clamp(.60, 1.05);
       final cardHeight = 160.0 * heightScale;
       final sectionHeight = 106.0 * heightScale;
+      final compactTiles = sectionHeight < 90;
       const border = BorderSide(color: Color(0xFFB99957), width: .85);
       BoxDecoration card([double radius = 22]) => BoxDecoration(
         gradient: const LinearGradient(begin: Alignment.topRight,
@@ -209,18 +210,21 @@ class HomePage extends StatelessWidget {
               onTap: () => open(sections[i].page),
               child: Container(decoration: card(18), padding: const EdgeInsets.all(4),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Container(width: 37 * scale, height: 37 * scale,
+                  Container(width: (compactTiles ? 26 : 37) * scale,
+                    height: (compactTiles ? 26 : 37) * scale,
                     decoration: BoxDecoration(color: gold.withValues(alpha: .16),
                       shape: BoxShape.circle, border: Border.all(
                         color: gold.withValues(alpha: .35))),
-                    child: Icon(sections[i].icon, color: gold, size: 23 * scale)),
-                  const SizedBox(height: 5),
+                    child: Icon(sections[i].icon, color: gold,
+                      size: (compactTiles ? 17 : 23) * scale)),
+                  SizedBox(height: compactTiles ? 2 : 5),
                   FittedBox(fit: BoxFit.scaleDown, child: Text(sections[i].title,
                     textAlign: TextAlign.center, style: const TextStyle(
                       color: cream, fontSize: 15, fontWeight: FontWeight.bold))),
-                  FittedBox(fit: BoxFit.scaleDown, child: Text(sections[i].detail,
-                    textAlign: TextAlign.center, style: const TextStyle(
-                      color: gold, fontSize: 10))),
+                  if (!compactTiles) FittedBox(fit: BoxFit.scaleDown,
+                    child: Text(sections[i].detail,
+                      textAlign: TextAlign.center, style: const TextStyle(
+                        color: gold, fontSize: 10))),
                 ]))))),
           SizedBox(height: 9 * heightScale),
           Row(children: [
