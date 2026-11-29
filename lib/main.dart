@@ -58,7 +58,7 @@ class _MemorialGateState extends State<MemorialGate> {
       fontWeight: FontWeight.bold);
     return Scaffold(body: SafeArea(child: LayoutBuilder(builder: (context, bounds) =>
       Center(child: FittedBox(fit: BoxFit.scaleDown,
-        child: SizedBox(width: 390, height: 810,
+        child: SizedBox(width: 390, height: 930,
           child: Column(children: [
             const SizedBox(height: 14),
             const Align(alignment: Alignment.centerLeft,
@@ -91,7 +91,7 @@ class _MemorialGateState extends State<MemorialGate> {
               style: TextStyle(color: gold, fontFamily: 'NotoNaskhArabic',
                 fontSize: 28, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
-            Container(width: 344, height: 86, padding: const EdgeInsets.all(12),
+            Container(width: 344, height: 112, padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(color: const Color(0xFF125044),
                 borderRadius: BorderRadius.circular(17),
                 border: Border.all(color: gold.withValues(alpha: .5))),

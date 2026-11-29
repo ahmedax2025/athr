@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:athr_la_yanqati/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,7 +8,11 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const AthrApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('الدخول إلى التطبيق'));
+    await tester.tap(find.byIcon(Icons.favorite_border));
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.favorite));
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.favorite));
     await tester.pumpAndSettle();
     expect(find.text('عبدالوكيل عبدالسيد محمد'), findsOneWidget);
     await tester.tap(find.text('السبحة'));
