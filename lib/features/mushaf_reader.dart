@@ -189,7 +189,7 @@ class _MushafReaderState extends State<MushafReader> {
   PageController? controller;
   SharedPreferences? prefs;
   int page = 1;
-  // QCF multiplies the font size by sp. Keep the full Madani page in view.
+  // QCF multiplies its page-specific font size by sp; fit it to the viewport.
   double scale = .90;
   bool eyeComfort = true;
   bool dark = false;
@@ -251,16 +251,34 @@ class _MushafReaderState extends State<MushafReader> {
         ]),
       body: currentController == null ? const Center(child: CircularProgressIndicator()) :
         SafeArea(child: Column(children: [
-          Expanded(child: MediaQuery.withNoTextScaling(child: qcf.PageviewQuran(
-            controller: currentController,
-            initialPageNumber: page, sp: scale, h: .96,
-            theme: dark ? qcf.QcfThemeData.dark() : qcf.QcfThemeData(
-              pageBackgroundColor: paper, verseTextColor: ink,
-              verseNumberColor: const Color(0xFF967C59),
-              basmalaColor: ink, headerTextColor: ink),
-            onPageChanged: (value) { setState(() { page = value;
-              bookmarked = prefs?.getInt('mushaf_bookmark') == value; });
-              prefs?.setInt('mushaf_page', value); }))),
+          Expanded(child: LayoutBuilder(builder: (context, viewport) {
+            // QcfPage uses MediaQuery.size for its inner scroll area.
+            // Match that size to the space left by our bars, not the whole screen.
+            final available = Size(viewport.maxWidth, viewport.maxHeight);
+            final widthFactor = (available.width / 392.0).clamp(.86, 1.08);
+            final lineFactor = (available.height / 760.0).clamp(.72, .90);
+            return MediaQuery(
+              data: MediaQuery.of(context).copyWith(size: available,
+                textScaler: TextScaler.noScaling),
+              child: qcf.PageviewQuran(
+                controller: currentController,
+                initialPageNumber: page,
+                sp: scale * widthFactor,
+                h: lineFactor,
+                theme: dark ? qcf.QcfThemeData.dark() : qcf.QcfThemeData(
+                  pageBackgroundColor: paper, verseTextColor: ink,
+                  verseNumberColor: const Color(0xFF967C59),
+                  basmalaColor: ink, headerTextColor: ink),
+                onPageChanged: (value) {
+                  setState(() {
+                    page = value;
+                    bookmarked = prefs?.getInt('mushaf_bookmark') == value;
+                  });
+                  prefs?.setInt('mushaf_page', value);
+                },
+              ),
+            );
+          })),
           ColoredBox(color: paper, child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             IconButton(tooltip: 'الصفحة السابقة', icon: Icon(Icons.chevron_right, color: ink),
               onPressed: page > 1 ? () => _go(page - 1) : null),
