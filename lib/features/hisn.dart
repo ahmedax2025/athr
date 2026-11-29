@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../main.dart' show emerald, green, gold, cream;
+import '../main.dart' show green, gold, cream;
 
 class HisnEntry {
   const HisnEntry(this.id, this.chapter, this.reference, this.arabic);
@@ -40,7 +40,9 @@ class HisnCorpus {
         chapters[entry['chapterId']] ?? '', '${entry['sourceReference']}', arabic));
     }
     if ((raw['chapters'] as List).length != 132 || (raw['entries'] as List).length != 267 ||
-        entries.length != 230) throw const FormatException('Hisn corpus validation failed');
+        entries.length != 230) {
+      throw const FormatException('Hisn corpus validation failed');
+    }
     return HisnCorpus._(entries);
   }
 }
@@ -116,8 +118,10 @@ class _HisnReaderState extends State<HisnReader> {
     appBar: AppBar(title: Text('حصن المسلم ${widget.entry.reference}'), actions: [
       IconButton(tooltip: 'نسخ الذكر', icon: const Icon(Icons.copy), onPressed: () async {
         await Clipboard.setData(ClipboardData(text: widget.entry.arabic));
-        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم نسخ الذكر')));
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تم نسخ الذكر')));
+        }
       }),
       IconButton(tooltip: 'المفضلة', icon: Icon(favourite ? Icons.favorite : Icons.favorite_border),
         onPressed: () async {
