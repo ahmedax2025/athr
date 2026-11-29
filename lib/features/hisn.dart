@@ -242,41 +242,17 @@ class _HisnPageState extends State<HisnPage> {
                 horizontal: 16, vertical: 5),
                 leading: const Icon(Icons.menu_book, color: emerald),
                 title: Text(title, textAlign: TextAlign.right,
-                  style: const TextStyle(color: emerald, fontFamily: 'NotoNaskhArabic',
+                  style: const TextStyle(color: emerald, fontFamily: 'Amiri',
                     fontSize: 23, fontWeight: FontWeight.bold)),
                 subtitle: Text('${entries.length} ذكر', style: const TextStyle(color: emerald)),
                 trailing: const Icon(Icons.chevron_left, color: emerald),
                 onTap: () => Navigator.push(context, MaterialPageRoute<void>(
-                  builder: (_) => HisnChapterPage(title: title, entries: entries))))));
+                  builder: (_) => HisnReader(entry: entries.first, entries: entries))))));
         })),
         TextButton(onPressed: () => launchUrl(Uri.parse('https://opendua.org/licence/data')),
           child: const Text('بيانات OpenDua v0.0.4 · CC BY 4.0',
             style: TextStyle(color: emerald))),
       ]);
-    }));
-}
-
-class HisnChapterPage extends StatelessWidget {
-  const HisnChapterPage({super.key, required this.title, required this.entries});
-  final String title;
-  final List<HisnEntry> entries;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title, style: const TextStyle(
-      fontFamily: 'NotoNaskhArabic', fontSize: 25))),
-    body: ListView.builder(padding: const EdgeInsets.all(16),
-      itemCount: entries.length, itemBuilder: (context, i) {
-      final entry = entries[i];
-      return Card(color: green, child: ListTile(
-        title: Text(entry.arabic, maxLines: 2, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: cream, fontFamily: 'NotoNaskhArabic',
-            fontSize: 23)),
-        subtitle: Text('الذكر ${i + 1} من ${entries.length}',
-          style: const TextStyle(color: gold)),
-        trailing: const Icon(Icons.chevron_left, color: gold),
-        onTap: () => Navigator.push(context, MaterialPageRoute<void>(
-          builder: (_) => HisnReader(entry: entry, entries: entries)))));
     }));
 }
 
@@ -320,7 +296,7 @@ class _HisnReaderState extends State<HisnReader> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: emerald,
     appBar: AppBar(title: Text(current.chapterTitle,
-      style: const TextStyle(fontFamily: 'NotoNaskhArabic', fontSize: 25)),
+      style: const TextStyle(fontFamily: 'Amiri', fontSize: 25)),
       actions: [
         IconButton(tooltip: 'نسخ الذكر', icon: const Icon(Icons.copy),
           onPressed: () async {
@@ -352,16 +328,16 @@ class _HisnReaderState extends State<HisnReader> {
             borderRadius: BorderRadius.circular(29)),
           child: Column(children: [
             const Text('✦  حِصْنُ الْمُسْلِمِ  ✦',
-              style: TextStyle(color: gold, fontFamily: 'NotoNaskhArabic',
+              style: TextStyle(color: gold, fontFamily: 'Amiri',
                 fontSize: 23, fontWeight: FontWeight.bold)),
             Expanded(child: Center(child: SingleChildScrollView(child: Text(
               current.arabic, textAlign: TextAlign.center,
-              style: TextStyle(color: cream, fontFamily: 'NotoNaskhArabic',
+              style: TextStyle(color: cream, fontFamily: 'Amiri',
                 fontSize: fontSize, height: 1.75))))),
             const Divider(color: gold),
             Text('حصن المسلم · رقم ${current.reference}',
               style: const TextStyle(color: gold,
-                fontFamily: 'NotoNaskhArabic', fontSize: 18)),
+                fontFamily: 'Amiri', fontSize: 18)),
           ])))),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         IconButton(tooltip: 'تصغير الخط',

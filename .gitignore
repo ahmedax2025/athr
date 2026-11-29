@@ -15,3 +15,5 @@ assets/quran/quran-uthmani.txt
 assets/memorial/father.png
 assets/hisn/catalogue.json
 assets/fonts/*.ttf
+!assets/fonts/Cairo.ttf
+!assets/fonts/Amiri-Regular.ttf

@@ -20,7 +20,7 @@ class AthrApp extends StatelessWidget {
         title: 'أثر لا ينقطع',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(useMaterial3: true, scaffoldBackgroundColor: emerald,
-          fontFamily: 'NotoKufiArabic',
+          fontFamily: 'Cairo',
           colorScheme: ColorScheme.fromSeed(seedColor: green, brightness: Brightness.dark,
             primary: gold, surface: green)),
         builder: (context, child) => Directionality(
@@ -54,11 +54,11 @@ class _MemorialGateState extends State<MemorialGate> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (!showWelcome!) return const HomePage();
-    const heading = TextStyle(color: gold, fontFamily: 'NotoNaskhArabic',
+    const heading = TextStyle(color: gold, fontFamily: 'Amiri',
       fontWeight: FontWeight.bold);
     return Scaffold(body: SafeArea(child: LayoutBuilder(builder: (context, bounds) =>
       Center(child: FittedBox(fit: BoxFit.scaleDown,
-        child: SizedBox(width: 390, height: 985,
+        child: SizedBox(width: 390, height: 925,
           child: Column(children: [
             const SizedBox(height: 14),
             const Align(alignment: Alignment.centerLeft,
@@ -67,31 +67,31 @@ class _MemorialGateState extends State<MemorialGate> {
             const SizedBox(height: 10),
             const Icon(Icons.auto_awesome, color: gold, size: 29),
             const Text('أَثَرٌ لَا يَنْقَطِعُ', style: TextStyle(color: gold,
-              fontFamily: 'NotoNaskhArabic', fontSize: 31, fontWeight: FontWeight.bold)),
+              fontFamily: 'Amiri', fontSize: 31, fontWeight: FontWeight.bold)),
             const Text('ذِكْرَى طَيِّبَةٌ، وَدُعَاءٌ لَا يَنْقَطِعُ',
               style: TextStyle(color: cream, fontSize: 12)),
-            const SizedBox(height: 17),
-            Container(width: 344, height: 207,
+            const SizedBox(height: 12),
+            Container(width: 360, height: 315,
               decoration: BoxDecoration(color: const Color(0xFF155647),
                 borderRadius: BorderRadius.circular(25),
                 border: Border.all(color: gold, width: 1),
                 boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .26),
                   blurRadius: 22, offset: const Offset(0, 10))]),
-              child: Center(child: ClipRRect(borderRadius: BorderRadius.circular(4),
+              child: Center(child: ClipRRect(borderRadius: BorderRadius.circular(12),
                 child: Image.asset('assets/memorial/father.webp',
-                  width: 174, height: 198, fit: BoxFit.cover,
+                  width: 270, height: 305, fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => const Icon(Icons.favorite_border,
                     color: gold, size: 80))))),
-            const SizedBox(height: 15),
+            const SizedBox(height: 9),
             const Text('صَدَقَةٌ جَارِيَةٌ', style: TextStyle(color: gold,
-              fontFamily: 'NotoNaskhArabic', fontSize: 23, fontWeight: FontWeight.bold)),
+              fontFamily: 'Amiri', fontSize: 23, fontWeight: FontWeight.bold)),
             const Text('على روح المغفور له بإذن الله',
               style: TextStyle(color: cream, fontSize: 15)),
             const Text('عبدالوكيل عبدالسيد محمد',
-              style: TextStyle(color: gold, fontFamily: 'NotoNaskhArabic',
+              style: TextStyle(color: gold, fontFamily: 'Amiri',
                 fontSize: 28, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            Container(width: 344, height: 126, padding: const EdgeInsets.all(8),
+            const SizedBox(height: 7),
+            Container(width: 344, height: 105, padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(color: const Color(0xFF125044),
                 borderRadius: BorderRadius.circular(17),
                 border: Border.all(color: gold.withValues(alpha: .5))),
@@ -121,14 +121,14 @@ class _MemorialGateState extends State<MemorialGate> {
                     Text('اللهم ارحمه\nواغفر له',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: prayers == 0 ? cream : emerald,
-                        fontFamily: 'NotoNaskhArabic',
+                        fontFamily: 'Amiri',
                         fontSize: 17, fontWeight: FontWeight.bold)),
                   ])))),
             Text('$prayers/3', style: const TextStyle(color: gold,
               fontSize: 22, fontWeight: FontWeight.bold)),
             const Text('اضغط على القلب 3 مرات للدخول إلى أبواب الخير',
               style: TextStyle(color: cream, fontSize: 11)),
-            const Spacer(),
+            const SizedBox(height: 9),
             const Text('قرآن كريم  ·  حصن المسلم  ·  ختمات جماعية',
               style: TextStyle(color: cream, fontSize: 10)),
             const SizedBox(height: 8),
@@ -246,7 +246,7 @@ class HomePage extends StatelessWidget {
           SizedBox(height: 10 * heightScale),
           const Align(alignment: Alignment.centerRight,
             child: Text('أبواب الخير', style: TextStyle(
-              color: cream, fontFamily: 'NotoNaskhArabic',
+              color: cream, fontFamily: 'Amiri',
               fontSize: 26, fontWeight: FontWeight.bold))),
           SizedBox(height: 7 * heightScale),
           SizedBox(height: sectionHeight * 2 + 8, child: GridView.builder(
@@ -269,7 +269,7 @@ class HomePage extends StatelessWidget {
                   SizedBox(height: compactTiles ? 2 : 5),
                   FittedBox(fit: BoxFit.scaleDown, child: Text(sections[i].title,
                     textAlign: TextAlign.center, style: const TextStyle(
-                      color: cream, fontFamily: 'NotoNaskhArabic',
+                      color: cream, fontFamily: 'Amiri',
                         fontSize: 18, fontWeight: FontWeight.bold))),
                   if (!compactTiles) FittedBox(fit: BoxFit.scaleDown,
                     child: Text(sections[i].detail,
@@ -434,7 +434,7 @@ class _TasbihPageState extends State<TasbihPage> {
     backgroundColor: cream,
     appBar: AppBar(backgroundColor: emerald,
       title: const Text('السبحة الإلكترونية', style: TextStyle(
-        color: cream, fontFamily: 'NotoNaskhArabic',
+        color: cream, fontFamily: 'Amiri',
         fontWeight: FontWeight.bold, fontSize: 26))),
     body: SafeArea(child: LayoutBuilder(builder: (context, bounds) {
       final compact = bounds.maxHeight < 680;
@@ -450,7 +450,7 @@ class _TasbihPageState extends State<TasbihPage> {
             Expanded(child: DropdownButton<String>(
               isExpanded: true, value: phrase, underline: const SizedBox.shrink(),
               dropdownColor: cream,
-              style: const TextStyle(color: emerald, fontFamily: 'NotoNaskhArabic',
+              style: const TextStyle(color: emerald, fontFamily: 'Amiri',
                 fontSize: 21, fontWeight: FontWeight.bold),
               items: phrases.map((p) => DropdownMenuItem(
                 value: p, child: Text(p, maxLines: 1,
@@ -475,7 +475,7 @@ class _TasbihPageState extends State<TasbihPage> {
           child: Column(children: [
             Text(phrase, maxLines: compact ? 2 : 4,
               overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-              style: const TextStyle(color: cream, fontFamily: 'NotoNaskhArabic',
+              style: const TextStyle(color: cream, fontFamily: 'Amiri',
                 fontSize: 24, height: 1.45, fontWeight: FontWeight.bold)),
             const Spacer(),
             Semantics(button: true, label: 'التسبيح، العدد $count',

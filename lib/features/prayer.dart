@@ -22,6 +22,7 @@ class _PrayerPageState extends State<PrayerPage> {
   PrayerTimes? times;
   Coordinates? coordinates;
   String? selectedCity;
+  bool usingDefaultCity = false;
   CalculationMethod method = CalculationMethod.egyptian;
   DateTime now = DateTime.now();
   Timer? timer;
@@ -53,7 +54,14 @@ class _PrayerPageState extends State<PrayerPage> {
       'umm_al_qura' => CalculationMethod.umm_al_qura,
       _ => CalculationMethod.egyptian,
     }; });
-    if (savedCity != null && cities.containsKey(savedCity)) _selectCity(savedCity);
+    if (savedCity != null && cities.containsKey(savedCity)) {
+      _selectCity(savedCity);
+    } else {
+      // Show real calculated times without forcing location permission on first use.
+      final cairo = cities['القاهرة']!;
+      setState(() { selectedCity = 'القاهرة'; usingDefaultCity = true; });
+      _calculate(Coordinates(cairo.$1, cairo.$2));
+    }
   }
   void _calculate(Coordinates? point) {
     if (point == null) return;
@@ -65,7 +73,7 @@ class _PrayerPageState extends State<PrayerPage> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('prayer_city', city);
     if (!mounted) return;
-    setState(() => selectedCity = city);
+    setState(() { selectedCity = city; usingDefaultCity = false; });
     _calculate(Coordinates(point.$1, point.$2));
   }
   String _format(DateTime time) =>
@@ -85,7 +93,7 @@ class _PrayerPageState extends State<PrayerPage> {
           timeLimit: Duration(seconds: 20)));
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('prayer_city');
-      if (mounted) { setState(() => selectedCity = null);
+      if (mounted) { setState(() { selectedCity = null; usingDefaultCity = false; });
         _calculate(Coordinates(location.latitude, location.longitude)); }
     } catch (e) {
       if (mounted) setState(() => error = '$e');
@@ -117,7 +125,7 @@ class _PrayerPageState extends State<PrayerPage> {
     return Scaffold(backgroundColor: cream,
       appBar: AppBar(backgroundColor: emerald,
         title: const Text('مواقيت الصلاة', style: TextStyle(
-          fontFamily: 'NotoNaskhArabic', fontWeight: FontWeight.bold, fontSize: 26)),
+          fontFamily: 'Amiri', fontWeight: FontWeight.bold, fontSize: 26)),
         actions: [IconButton(tooltip: 'سجل الصلاة',
           icon: const Icon(Icons.fact_check_outlined),
           onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
@@ -138,7 +146,8 @@ class _PrayerPageState extends State<PrayerPage> {
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               const Icon(Icons.location_on_outlined, color: gold, size: 20),
               const SizedBox(width: 5),
-              Text(selectedCity ?? (t == null ? 'اختر مدينة أو حدد موقعك' : 'موقعك الحالي'),
+              Text(usingDefaultCity ? 'القاهرة افتراضيًا · اختر مدينتك'
+                : selectedCity ?? (t == null ? 'اختر مدينة أو حدد موقعك' : 'موقعك الحالي'),
                 style: const TextStyle(color: cream, fontSize: 15,
                   fontWeight: FontWeight.bold)),
             ]),
@@ -146,7 +155,7 @@ class _PrayerPageState extends State<PrayerPage> {
             const Text('الصلاة القادمة', style: TextStyle(color: gold)),
             const SizedBox(height: 5),
             Text(upcoming?.$1 ?? (t == null ? '—' : 'الفجر'),
-              style: const TextStyle(color: cream, fontFamily: 'NotoNaskhArabic',
+              style: const TextStyle(color: cream, fontFamily: 'Amiri',
                 fontSize: 30, fontWeight: FontWeight.bold)),
             if (nextTime != null) Text(_format(nextTime),
               style: const TextStyle(color: cream, fontSize: 15)),
@@ -196,7 +205,7 @@ class _PrayerPageState extends State<PrayerPage> {
         const SizedBox(height: 13),
         Row(children: [
           const Expanded(child: Text('صلوات اليوم', style: TextStyle(
-            color: emerald, fontFamily: 'NotoNaskhArabic',
+            color: emerald, fontFamily: 'Amiri',
             fontSize: 27, fontWeight: FontWeight.bold))),
           Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             decoration: BoxDecoration(color: emerald,
@@ -229,7 +238,7 @@ class _PrayerPageState extends State<PrayerPage> {
                 Row(children: [Icon(icons[item.$1], color: gold, size: 18),
                   const Spacer(),
                   Text(item.$1, style: const TextStyle(color: cream,
-                    fontFamily: 'NotoNaskhArabic', fontSize: 23,
+                    fontFamily: 'Amiri', fontSize: 23,
                     fontWeight: FontWeight.bold))]),
                 const Spacer(),
                 Text(_format(item.$2), textAlign: TextAlign.center,
