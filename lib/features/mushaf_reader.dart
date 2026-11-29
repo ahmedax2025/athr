@@ -191,7 +191,6 @@ class _MushafReaderState extends State<MushafReader> {
   int page = 1;
   // QCF multiplies the font size by sp. Keep the full Madani page in view.
   double scale = .90;
-  double pageHeightFactor = .96;
   bool eyeComfort = true;
   bool dark = false;
   bool bookmarked = false;
@@ -252,19 +251,16 @@ class _MushafReaderState extends State<MushafReader> {
         ]),
       body: currentController == null ? const Center(child: CircularProgressIndicator()) :
         SafeArea(child: Column(children: [
-          Expanded(child: LayoutBuilder(builder: (context, viewport) =>
-            Center(child: SizedBox(width: viewport.maxWidth,
-              height: viewport.maxHeight,
-              child: MediaQuery.withNoTextScaling(child: qcf.PageviewQuran(
+          Expanded(child: MediaQuery.withNoTextScaling(child: qcf.PageviewQuran(
             controller: currentController,
-            initialPageNumber: page, sp: scale, h: pageHeightFactor,
+            initialPageNumber: page, sp: scale, h: .96,
             theme: dark ? qcf.QcfThemeData.dark() : qcf.QcfThemeData(
               pageBackgroundColor: paper, verseTextColor: ink,
               verseNumberColor: const Color(0xFF967C59),
               basmalaColor: ink, headerTextColor: ink),
             onPageChanged: (value) { setState(() { page = value;
               bookmarked = prefs?.getInt('mushaf_bookmark') == value; });
-              prefs?.setInt('mushaf_page', value); }))))),
+              prefs?.setInt('mushaf_page', value); }))),
           ColoredBox(color: paper, child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             IconButton(tooltip: 'الصفحة السابقة', icon: Icon(Icons.chevron_right, color: ink),
               onPressed: page > 1 ? () => _go(page - 1) : null),
