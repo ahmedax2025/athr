@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'features/quran.dart';
 import 'features/prayer.dart';
 import 'features/khatma.dart';
+import 'features/hisn.dart';
 
 const emerald = Color(0xFF062E2A);
 const green = Color(0xFF105849);
@@ -94,7 +95,7 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     const sections = <({String title, IconData icon, Widget? page})>[
       (title: 'القرآن الكريم', icon: Icons.menu_book, page: QuranPage()),
-      (title: 'حصن المسلم', icon: Icons.auto_stories, page: null),
+      (title: 'حصن المسلم', icon: Icons.auto_stories, page: HisnPage()),
       (title: 'السبحة', icon: Icons.radio_button_checked, page: TasbihPage()),
       (title: 'مواقيت الصلاة', icon: Icons.mosque, page: PrayerPage()),
       (title: 'الختمات الجماعية', icon: Icons.groups, page: KhatmaPage()),
@@ -324,7 +325,15 @@ class _TasbihPageState extends State<TasbihPage> {
             prefs?.setInt('tasbih_goal', n); })).toList()),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           TextButton(onPressed: () => _change(-1), child: const Text('تراجع')),
-          TextButton(onPressed: () => _change(-count), child: const Text('تصفير')),
+          TextButton(onPressed: () async {
+            final reset = await showDialog<bool>(context: context, builder: (dialog) =>
+              AlertDialog(title: const Text('تصفير السبحة؟'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('إلغاء')),
+                  FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('تصفير')),
+                ]));
+            if (reset == true && mounted) _change(-count);
+          }, child: const Text('تصفير')),
         ]),
       ]))));
 }

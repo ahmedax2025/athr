@@ -43,6 +43,7 @@ jobs:
           manifest.write_text(xml)
           PY
       - run: python3 tools/restore_quran.py
+      - run: python3 tools/restore_hisn.py
       - name: Prepare private memorial photo
         env:
           MEMORIAL_PHOTO_BASE64: ${{ secrets.MEMORIAL_PHOTO_BASE64 }}
