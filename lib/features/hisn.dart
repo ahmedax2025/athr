@@ -247,7 +247,7 @@ class _HisnPageState extends State<HisnPage> {
                 subtitle: Text('${entries.length} ذكر', style: const TextStyle(color: emerald)),
                 trailing: const Icon(Icons.chevron_left, color: emerald),
                 onTap: () => Navigator.push(context, MaterialPageRoute<void>(
-                  builder: (_) => HisnChapterPage(title: title, entries: entries)))));
+                  builder: (_) => HisnChapterPage(title: title, entries: entries))))));
         })),
         TextButton(onPressed: () => launchUrl(Uri.parse('https://opendua.org/licence/data')),
           child: const Text('بيانات OpenDua v0.0.4 · CC BY 4.0',
@@ -325,8 +325,10 @@ class _HisnReaderState extends State<HisnReader> {
         IconButton(tooltip: 'نسخ الذكر', icon: const Icon(Icons.copy),
           onPressed: () async {
             await Clipboard.setData(ClipboardData(text: current.arabic));
-            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('تم نسخ الذكر')));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('تم نسخ الذكر')));
+            }
           }),
         IconButton(tooltip: 'المفضلة',
           icon: Icon(favourite ? Icons.favorite : Icons.favorite_border),

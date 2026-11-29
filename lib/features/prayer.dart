@@ -27,11 +27,12 @@ class _PrayerPageState extends State<PrayerPage> {
   Timer? timer;
   String? error;
   bool loading = false;
+  PrayerJournal? journal;
   @override
   void initState() {
     super.initState();
     _loadPreferences();
-    timer = Timer.periodic(const Duration(minutes: 1), (_) {
+    timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final current = DateTime.now();
       if (current.day != now.day || current.month != now.month || current.year != now.year) {
@@ -47,11 +48,11 @@ class _PrayerPageState extends State<PrayerPage> {
     final savedCity = prefs.getString('prayer_city');
     final savedMethod = prefs.getString('prayer_method');
     if (!mounted) return;
-    setState(() => method = switch (savedMethod) {
+    setState(() { journal = PrayerJournal(prefs); method = switch (savedMethod) {
       'muslim_world_league' => CalculationMethod.muslim_world_league,
       'umm_al_qura' => CalculationMethod.umm_al_qura,
       _ => CalculationMethod.egyptian,
-    });
+    }; });
     if (savedCity != null && cities.containsKey(savedCity)) _selectCity(savedCity);
   }
   void _calculate(Coordinates? point) {
@@ -98,84 +99,165 @@ class _PrayerPageState extends State<PrayerPage> {
     final entries = t == null ? <(String, DateTime)>[] : [
       ('الفجر', t.fajr), ('الشروق', t.sunrise), ('الظهر', t.dhuhr),
       ('العصر', t.asr), ('المغرب', t.maghrib), ('العشاء', t.isha)];
-    final upcoming = entries.where((e) => e.$2.isAfter(now)).firstOrNull;
+    final upcoming = entries.where((e) => e.$1 != 'الشروق' && e.$2.isAfter(now)).firstOrNull;
     final tomorrow = coordinates == null ? null : PrayerTimes(coordinates!,
       DateComponents.from(DateTime(now.year, now.month, now.day + 1)),
       method.getParameters());
     final nextTime = upcoming?.$2 ?? tomorrow?.fajr;
     final remaining = nextTime?.difference(now);
-    final countdown = remaining == null ? '--:--' :
-      '${remaining.inHours.toString().padLeft(2, '0')}:${(remaining.inMinutes % 60).toString().padLeft(2, '0')}';
-    return Scaffold(backgroundColor: cream, appBar: AppBar(backgroundColor: emerald,
-      title: const Text('مواقيت الصلاة'), actions: [
-      IconButton(tooltip: 'متابعة الصلاة', icon: const Icon(Icons.fact_check_outlined),
-        onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
-          builder: (_) => const PrayerTrackingPage()))),
-    ]),
-      body: SafeArea(child: ListView(padding: const EdgeInsets.all(14), children: [
-        Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [green, emerald]),
-          border: Border.all(color: gold), borderRadius: BorderRadius.circular(24)),
-          child: Column(children: [
-            Text(selectedCity ?? (t == null ? 'حدد موقعك أو مدينتك' : 'موقعك الحالي'),
-              style: const TextStyle(color: cream)),
-            const SizedBox(height: 14),
-            const Text('الصلاة القادمة', style: TextStyle(color: gold)),
-            Text(upcoming?.$1 ?? (t == null ? '—' : 'الفجر'),
-              style: const TextStyle(color: cream, fontSize: 24)),
-            Text(countdown, style: const TextStyle(color: gold,
-              fontSize: 38, fontWeight: FontWeight.bold)),
-          ])),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: DropdownButtonFormField<String>(
-            key: ValueKey(selectedCity),
-            value: selectedCity, isExpanded: true,
-            decoration: const InputDecoration(labelText: 'اختر مدينة مصرية', filled: true),
-            items: cities.keys.map((name) => DropdownMenuItem(value: name,
-              child: Text(name))).toList(),
-            onChanged: (value) { if (value != null) { _selectCity(value); } })),
-          const SizedBox(width: 8),
-          IconButton.filled(tooltip: 'موقعي الحالي', onPressed: refresh,
-            icon: const Icon(Icons.my_location)),
-        ]),
-        DropdownButtonFormField<CalculationMethod>(value: method,
-          decoration: const InputDecoration(labelText: 'طريقة الحساب', filled: true),
-          items: const [
-            DropdownMenuItem(value: CalculationMethod.egyptian,
-              child: Text('الهيئة المصرية للمساحة')),
-            DropdownMenuItem(value: CalculationMethod.muslim_world_league,
-              child: Text('رابطة العالم الإسلامي')),
-            DropdownMenuItem(value: CalculationMethod.umm_al_qura,
-              child: Text('أم القرى')),
-          ], onChanged: (value) async { if (value != null) {
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setString('prayer_method', value.name);
-            if (mounted) { setState(() => method = value); _calculate(coordinates); }
-          } }),
-        if (error != null) Padding(padding: const EdgeInsets.all(12), child: Text(error!,
-          style: const TextStyle(color: emerald))),
-        if (loading) const CircularProgressIndicator(),
-        const SizedBox(height: 15),
-        TextButton.icon(icon: const Icon(Icons.fact_check_outlined),
-          label: const Text('متابعة الصلوات الخمس'),
+    final countdown = remaining == null ? '--:--:--' :
+      '${remaining.inHours.toString().padLeft(2, '0')}:${(remaining.inMinutes % 60).toString().padLeft(2, '0')}:${(remaining.inSeconds % 60).toString().padLeft(2, '0')}';
+    final tracked = journal;
+    final completed = tracked?.count(now) ?? 0;
+    const icons = <String, IconData>{
+      'الفجر': Icons.wb_twilight, 'الشروق': Icons.wb_sunny_outlined,
+      'الظهر': Icons.wb_sunny, 'العصر': Icons.sunny_snowing,
+      'المغرب': Icons.nights_stay_outlined, 'العشاء': Icons.nightlight_round,
+    };
+    return Scaffold(backgroundColor: cream,
+      appBar: AppBar(backgroundColor: emerald,
+        title: const Text('مواقيت الصلاة', style: TextStyle(
+          fontFamily: 'NotoNaskhArabic', fontWeight: FontWeight.bold, fontSize: 26)),
+        actions: [IconButton(tooltip: 'سجل الصلاة',
+          icon: const Icon(Icons.fact_check_outlined),
           onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
-            builder: (_) => const PrayerTrackingPage()))),
-        const Text('صلوات اليوم', style: TextStyle(color: emerald, fontSize: 22,
-          fontWeight: FontWeight.bold)),
-        GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-          itemCount: entries.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2,
-            childAspectRatio: 2.0, mainAxisSpacing: 8, crossAxisSpacing: 8),
-          itemBuilder: (context, i) => Card(color: green, child: Column(
-            mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text(entries[i].$1, style: const TextStyle(color: cream)),
-              Text(_format(entries[i].$2), style: const TextStyle(color: gold,
-                fontWeight: FontWeight.bold)),
-            ]))),
+            builder: (_) => const PrayerTrackingPage())).then((_) {
+              if (mounted) setState(() {});
+            }))]),
+      body: SafeArea(child: ListView(padding: const EdgeInsets.all(14), children: [
+        Container(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(begin: Alignment.topRight,
+              end: Alignment.bottomLeft, colors: [
+                Color(0xFF15705B), Color(0xFF0C4D41), emerald]),
+            border: Border.all(color: gold, width: 1.2),
+            borderRadius: BorderRadius.circular(30),
+            boxShadow: [BoxShadow(color: emerald.withValues(alpha: .2),
+              blurRadius: 24, offset: const Offset(0, 12))]),
+          child: Column(children: [
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Icon(Icons.location_on_outlined, color: gold, size: 20),
+              const SizedBox(width: 5),
+              Text(selectedCity ?? (t == null ? 'اختر مدينة أو حدد موقعك' : 'موقعك الحالي'),
+                style: const TextStyle(color: cream, fontSize: 15,
+                  fontWeight: FontWeight.bold)),
+            ]),
+            const SizedBox(height: 16),
+            const Text('الصلاة القادمة', style: TextStyle(color: gold)),
+            const SizedBox(height: 5),
+            Text(upcoming?.$1 ?? (t == null ? '—' : 'الفجر'),
+              style: const TextStyle(color: cream, fontFamily: 'NotoNaskhArabic',
+                fontSize: 30, fontWeight: FontWeight.bold)),
+            if (nextTime != null) Text(_format(nextTime),
+              style: const TextStyle(color: cream, fontSize: 15)),
+            const SizedBox(height: 4),
+            Text(countdown, textDirection: TextDirection.ltr,
+              style: const TextStyle(color: gold, fontSize: 39,
+                fontWeight: FontWeight.bold, letterSpacing: 1)),
+            const Text('المتبقي على الصلاة', style: TextStyle(color: cream, fontSize: 12)),
+          ])),
         const SizedBox(height: 10),
+        Card(color: Colors.white, child: ExpansionTile(
+          leading: const Icon(Icons.tune, color: emerald),
+          title: const Text('المدينة وطريقة الحساب', style: TextStyle(color: emerald)),
+          childrenPadding: const EdgeInsets.all(12),
+          children: [
+            Row(children: [
+              Expanded(child: DropdownButtonFormField<String>(
+                key: ValueKey(selectedCity), value: selectedCity, isExpanded: true,
+                decoration: const InputDecoration(labelText: 'اختر مدينة مصرية'),
+                items: cities.keys.map((name) => DropdownMenuItem(value: name,
+                  child: Text(name))).toList(),
+                onChanged: (value) { if (value != null) _selectCity(value); })),
+              const SizedBox(width: 8),
+              IconButton.filled(tooltip: 'موقعي الحالي',
+                onPressed: refresh, icon: const Icon(Icons.my_location)),
+            ]),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<CalculationMethod>(value: method,
+              decoration: const InputDecoration(labelText: 'طريقة الحساب'),
+              items: const [
+                DropdownMenuItem(value: CalculationMethod.egyptian,
+                  child: Text('الهيئة المصرية للمساحة')),
+                DropdownMenuItem(value: CalculationMethod.muslim_world_league,
+                  child: Text('رابطة العالم الإسلامي')),
+                DropdownMenuItem(value: CalculationMethod.umm_al_qura,
+                  child: Text('أم القرى')),
+              ], onChanged: (value) async {
+                if (value == null) return;
+                final prefs = await SharedPreferences.getInstance();
+                await prefs.setString('prayer_method', value.name);
+                if (mounted) { setState(() => method = value); _calculate(coordinates); }
+              }),
+          ])),
+        if (error != null) Padding(padding: const EdgeInsets.all(10),
+          child: Text(error!, style: const TextStyle(color: emerald))),
+        if (loading) const LinearProgressIndicator(),
+        const SizedBox(height: 13),
+        Row(children: [
+          const Expanded(child: Text('صلوات اليوم', style: TextStyle(
+            color: emerald, fontFamily: 'NotoNaskhArabic',
+            fontSize: 27, fontWeight: FontWeight.bold))),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(color: emerald,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: gold)),
+            child: Text('$completed / 5 تمت',
+              style: const TextStyle(color: gold))),
+        ]),
+        const SizedBox(height: 7),
+        GridView.builder(shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: entries.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2, childAspectRatio: 1.10,
+            mainAxisSpacing: 9, crossAxisSpacing: 9),
+          itemBuilder: (context, i) {
+            final item = entries[i];
+            final isSunrise = item.$1 == 'الشروق';
+            final done = tracked?.completed(now, item.$1) ?? false;
+            return Container(padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [Color(0xFF155E4E), Color(0xFF084038)]),
+                borderRadius: BorderRadius.circular(21),
+                border: Border.all(color: gold.withValues(alpha: .8)),
+                boxShadow: [BoxShadow(color: emerald.withValues(alpha: .12),
+                  blurRadius: 10, offset: const Offset(0, 5))]),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [Icon(icons[item.$1], color: gold, size: 18),
+                  const Spacer(),
+                  Text(item.$1, style: const TextStyle(color: cream,
+                    fontFamily: 'NotoNaskhArabic', fontSize: 23,
+                    fontWeight: FontWeight.bold))]),
+                const Spacer(),
+                Text(_format(item.$2), textAlign: TextAlign.center,
+                  style: const TextStyle(color: gold, fontSize: 21,
+                    fontWeight: FontWeight.bold)),
+                const Spacer(),
+                if (isSunrise) const Text('موعد الشروق', textAlign: TextAlign.center,
+                  style: TextStyle(color: cream, fontSize: 12))
+                else FilledButton.tonalIcon(
+                  onPressed: tracked == null ? null : () async {
+                    await tracked.setCompleted(now, item.$1, !done);
+                    if (mounted) setState(() {});
+                  },
+                  icon: Icon(done ? Icons.check_circle : Icons.circle_outlined,
+                    size: 17),
+                  label: Text(done ? 'تمت، الحمد لله' : 'صليت الحمد لله',
+                    maxLines: 1, style: const TextStyle(fontSize: 11)),
+                  style: FilledButton.styleFrom(backgroundColor: gold,
+                    foregroundColor: emerald,
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    visualDensity: VisualDensity.compact)),
+              ]));
+          }),
+        const SizedBox(height: 14),
         const Text('مواقيت فلكية تقريبية حسب توقيت الهاتف؛ راجع تقويم مسجدك المحلي.',
-          textAlign: TextAlign.center, style: TextStyle(color: emerald, fontSize: 12)),
+          textAlign: TextAlign.center,
+          style: TextStyle(color: emerald, fontSize: 12)),
       ])));
+
   }
 }

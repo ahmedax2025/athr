@@ -103,7 +103,7 @@ class _MemorialGateState extends State<MemorialGate> {
             const SizedBox(height: 7),
             const Text('دعوة من القلب', style: heading),
             const SizedBox(height: 8),
-            Semantics(button: true, label: 'اللهم ارحمه واغفر له، ${prayers} من ثلاث ضغطات',
+            Semantics(button: true, label: 'اللهم ارحمه واغفر له، $prayers من ثلاث ضغطات',
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: () => setState(() {
@@ -128,7 +128,7 @@ class _MemorialGateState extends State<MemorialGate> {
             const Text('قرآن كريم  ·  حصن المسلم  ·  ختمات جماعية',
               style: TextStyle(color: cream, fontSize: 10)),
             const SizedBox(height: 8),
-          ]))))));
+          ])))))));
   }
 }
 
