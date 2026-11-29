@@ -12,28 +12,113 @@ class MushafEntryPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('القرآن الكريم')),
     body: SafeArea(child: ListView(padding: const EdgeInsets.all(18), children: [
-      Card(color: green, child: Padding(padding: const EdgeInsets.all(24), child: Column(children: [
-        const Icon(Icons.menu_book, color: gold, size: 58),
+      Container(padding: const EdgeInsets.all(25), decoration: BoxDecoration(
+        gradient: const LinearGradient(begin: Alignment.topRight,
+          end: Alignment.bottomLeft, colors: [Color(0xFF1C6A54), green, emerald]),
+        borderRadius: BorderRadius.circular(28), border: Border.all(color: gold),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .25),
+          blurRadius: 22, offset: const Offset(0, 10))]),
+        child: Column(children: [
+        Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(
+          color: gold.withValues(alpha: .13), shape: BoxShape.circle),
+          child: const Icon(Icons.menu_book, color: gold, size: 54)),
+        const SizedBox(height: 10),
         const Text('المصحف العثماني', style: TextStyle(color: cream, fontSize: 26,
           fontWeight: FontWeight.bold)),
-        const Text('قراءة وطمأنينة في كل صفحة', style: TextStyle(color: gold)),
+        const Text('قراءة وطمأنينة في كل صفحة', style: TextStyle(color: cream)),
         const SizedBox(height: 16),
-        FilledButton.icon(onPressed: () => Navigator.push(context,
+        FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: gold,
+          foregroundColor: emerald, minimumSize: const Size(double.infinity, 48)),
+          onPressed: () => Navigator.push(context,
           MaterialPageRoute<void>(builder: (_) => const MushafReader(resume: true))),
           icon: const Icon(Icons.auto_stories), label: const Text('افتح المصحف')),
-      ]))),
-      const SizedBox(height: 16),
-      _action(context, 'فهرس السور', Icons.format_list_numbered, const SurahIndexPage()),
-      _action(context, 'الأجزاء', Icons.layers, const JuzIndexPage()),
-      _action(context, 'آخر قراءة', Icons.history, const MushafReader(resume: true)),
-      _action(context, 'قراءة النص العثماني', Icons.text_fields, const QuranPage()),
+      ])),
+      const SizedBox(height: 13),
+      GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+        crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8,
+        childAspectRatio: 1.12, children: [
+          _action(context, 'فهرس السور', Icons.menu_book_outlined, const SurahIndexPage()),
+          _action(context, 'الأجزاء', Icons.layers, const JuzIndexPage()),
+          _action(context, 'الصفحات', Icons.article_outlined, const PageJumpPage()),
+          _action(context, 'علاماتي', Icons.bookmark_border, const BookmarkPage()),
+          _action(context, 'آخر قراءة', Icons.history, const MushafReader(resume: true)),
+          _action(context, 'النص العثماني', Icons.text_fields, const QuranPage()),
+        ]),
+      const SizedBox(height: 12),
+      FutureBuilder<SharedPreferences>(future: SharedPreferences.getInstance(),
+        builder: (context, snapshot) {
+          final page = (snapshot.data?.getInt('mushaf_page') ?? 1).clamp(1, 604);
+          return InkWell(borderRadius: BorderRadius.circular(21),
+            onTap: () => Navigator.push(context, MaterialPageRoute<void>(
+              builder: (_) => const MushafReader(resume: true))),
+            child: Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(
+              color: green, borderRadius: BorderRadius.circular(21),
+              border: Border.all(color: gold)), child: Row(children: [
+                const CircleAvatar(backgroundColor: gold,
+                  child: Icon(Icons.play_arrow, color: emerald)),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [const Text('متابعة القراءة', style: TextStyle(color: gold,
+                      fontWeight: FontWeight.bold)),
+                    Text('الصفحة $page من 604', style: const TextStyle(color: cream)),
+                    LinearProgressIndicator(value: page / 604,
+                      color: gold, backgroundColor: emerald)])),
+              ])));
+        }),
     ])));
 
   Widget _action(BuildContext context, String title, IconData icon, Widget page) =>
-    Card(color: green, child: ListTile(leading: Icon(icon, color: gold),
-      title: Text(title, style: const TextStyle(color: cream)),
-      trailing: const Icon(Icons.chevron_left, color: gold),
-      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page))));
+    InkWell(borderRadius: BorderRadius.circular(18),
+      onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page)),
+      child: Container(decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Color(0xFF155D4B), emerald]),
+        borderRadius: BorderRadius.circular(18), border: Border.all(color: gold)),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, color: gold, size: 29), const SizedBox(height: 6),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(title,
+            style: const TextStyle(color: cream, fontWeight: FontWeight.bold))),
+        ])));
+}
+
+class PageJumpPage extends StatelessWidget {
+  const PageJumpPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final page = TextEditingController();
+    return Scaffold(appBar: AppBar(title: const Text('اذهب إلى صفحة')),
+      body: SafeArea(child: Padding(padding: const EdgeInsets.all(20),
+        child: Column(children: [
+          TextField(controller: page, keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'رقم الصفحة (1 إلى 604)')),
+          const SizedBox(height: 14),
+          FilledButton(onPressed: () {
+            final number = int.tryParse(page.text);
+            if (number == null || number < 1 || number > 604) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('اكتب رقم صفحة من 1 إلى 604')));
+              return;
+            }
+            Navigator.pushReplacement(context, MaterialPageRoute<void>(
+              builder: (_) => MushafReader(initialPage: number)));
+          }, child: const Text('افتح الصفحة')),
+        ]))));
+  }
+}
+
+class BookmarkPage extends StatelessWidget {
+  const BookmarkPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('علامتي')),
+    body: FutureBuilder<SharedPreferences>(future: SharedPreferences.getInstance(),
+      builder: (context, snapshot) {
+        final page = snapshot.data?.getInt('mushaf_bookmark');
+        if (page == null) return const Center(child: Text('لم تحفظ علامة بعد'));
+        return Center(child: FilledButton.icon(icon: const Icon(Icons.bookmark),
+          onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
+            builder: (_) => MushafReader(initialPage: page))),
+          label: Text('افتح الصفحة $page')));
+      }));
 }
 
 class SurahIndexPage extends StatefulWidget {

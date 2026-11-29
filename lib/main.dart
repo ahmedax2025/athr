@@ -94,29 +94,36 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const sections = <({String title, IconData icon, Widget? page})>[
-      (title: 'القرآن الكريم', icon: Icons.menu_book, page: MushafEntryPage()),
-      (title: 'حصن المسلم', icon: Icons.auto_stories, page: HisnPage()),
-      (title: 'الختمات الجماعية', icon: Icons.groups, page: KhatmaPage()),
-      (title: 'فك كرب', icon: Icons.volunteer_activism, page: null),
-      (title: 'السبحة', icon: Icons.radio_button_checked, page: TasbihPage()),
-      (title: 'مواقيت الصلاة', icon: Icons.mosque, page: PrayerPage()),
+    const sections = <({String title, String detail, IconData icon, Widget? page})>[
+      (title: 'القرآن الكريم', detail: 'مصحف 604 صفحة', icon: Icons.menu_book, page: MushafEntryPage()),
+      (title: 'حصن المسلم', detail: 'أذكار يومك', icon: Icons.auto_stories, page: HisnPage()),
+      (title: 'الختمات الجماعية', detail: 'اقرأوا معًا', icon: Icons.groups, page: KhatmaPage()),
+      (title: 'فك كرب', detail: 'قيد الإعداد', icon: Icons.volunteer_activism, page: null),
+      (title: 'السبحة', detail: 'ذكر وطمأنينة', icon: Icons.radio_button_checked, page: TasbihPage()),
+      (title: 'مواقيت الصلاة', detail: 'اعرف موعدها', icon: Icons.mosque, page: PrayerPage()),
     ];
-    return Scaffold(body: SafeArea(child: LayoutBuilder(builder: (context, size) {
+    return Scaffold(body: Stack(children: [
+      const Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(
+        gradient: RadialGradient(center: Alignment(-.7, -.85), radius: 1.4,
+          colors: [Color(0xFF135244), Color(0xFF07372F), emerald])))),
+      Positioned(top: -160, left: -105, child: _HomeOrnament(size: 330)),
+      Positioned(bottom: -150, right: -115, child: _HomeOrnament(size: 300)),
+      SafeArea(child: LayoutBuilder(builder: (context, size) {
       // Scale the composition as one unit so the home never needs scrolling.
       final scale = (size.maxWidth / 390).clamp(.72, 1.12);
       final heightScale = (size.maxHeight / 850).clamp(.60, 1.05);
       final cardHeight = 160.0 * heightScale;
       final sectionHeight = 106.0 * heightScale;
-      const border = BorderSide(color: gold, width: .8);
+      const border = BorderSide(color: Color(0xFFB99957), width: .85);
       BoxDecoration card([double radius = 22]) => BoxDecoration(
         gradient: const LinearGradient(begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [Color(0xFF176854), Color(0xFF093E35), Color(0xFF062E2A)]),
+          colors: [Color(0xFF1C6A54), Color(0xFF0C4A3C), Color(0xFF07352D)]),
         borderRadius: BorderRadius.circular(radius),
         border: Border.fromBorderSide(border),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .22),
-          blurRadius: 18, offset: const Offset(0, 8))]);
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .27),
+          blurRadius: 24, offset: const Offset(0, 11)),
+          BoxShadow(color: gold.withValues(alpha: .08), blurRadius: 15)]);
       void open(Widget? page) {
         if (page == null) {
           _unavailable(context, 'هذا القسم قيد الاستعادة بعد التحقق من بياناته الأصلية.');
@@ -127,7 +134,9 @@ class HomePage extends StatelessWidget {
       return Padding(padding: EdgeInsets.symmetric(horizontal: 16 * scale),
         child: Column(children: [
           SizedBox(height: 38 * heightScale, child: Row(children: [
-            const Expanded(child: Text('Athr La Yanqati', style: TextStyle(
+            const Icon(Icons.auto_awesome, color: gold, size: 20),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('أثر لا ينقطع', style: TextStyle(
               color: gold, fontSize: 21, fontWeight: FontWeight.bold))),
             IconButton(tooltip: 'الإعدادات', icon: const Icon(Icons.settings_outlined),
               onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
@@ -150,14 +159,18 @@ class HomePage extends StatelessWidget {
               ]))),
           SizedBox(height: 10 * heightScale),
           Container(height: cardHeight, width: double.infinity,
-            decoration: card(), padding: const EdgeInsets.all(8),
+            decoration: card(), padding: const EdgeInsets.all(7),
             child: Row(children: [
-              ClipRRect(borderRadius: BorderRadius.circular(17),
-                child: Image.asset('assets/memorial/father.webp', width: cardHeight * .76,
-                  height: cardHeight - 16, fit: BoxFit.cover)),
+              Container(padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(border: Border.all(color: gold, width: 1.2),
+                  borderRadius: BorderRadius.circular(18)),
+                child: ClipRRect(borderRadius: BorderRadius.circular(14),
+                  child: Image.asset('assets/memorial/father.webp', width: cardHeight * .72,
+                    height: cardHeight - 22, fit: BoxFit.cover))),
               const SizedBox(width: 10),
               Expanded(child: FittedBox(fit: BoxFit.scaleDown,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.star, color: gold, size: 15),
                   const Text('صَدَقَةٌ جَارِيَةٌ', style: TextStyle(color: gold,
                     fontSize: 17, fontWeight: FontWeight.bold)),
                   const Text('على روح المغفور له بإذن الله', style: TextStyle(color: cream)),
@@ -177,9 +190,10 @@ class HomePage extends StatelessWidget {
               InkWell(onTap: () => open(const MushafReader(resume: true)),
                 child: const Padding(padding: EdgeInsets.symmetric(vertical: 7),
                   child: Row(children: [Icon(Icons.menu_book, color: gold, size: 19),
-                    SizedBox(width: 8), Expanded(child: Text('متابعة القرآن',
+                    SizedBox(width: 8), Expanded(child: Text('أكمل من آخر صفحة قرأتها',
                       style: TextStyle(color: cream))),
-                    Icon(Icons.chevron_left, color: gold)]))),
+                    CircleAvatar(radius: 15, backgroundColor: gold,
+                      child: Icon(Icons.play_arrow, color: emerald, size: 19))]))),
             ])),
           SizedBox(height: 10 * heightScale),
           const Align(alignment: Alignment.centerRight,
@@ -191,14 +205,22 @@ class HomePage extends StatelessWidget {
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8,
               mainAxisExtent: sectionHeight),
-            itemBuilder: (_, i) => InkWell(onTap: () => open(sections[i].page),
+            itemBuilder: (_, i) => InkWell(borderRadius: BorderRadius.circular(18),
+              onTap: () => open(sections[i].page),
               child: Container(decoration: card(18), padding: const EdgeInsets.all(4),
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(sections[i].icon, color: gold, size: 28 * scale),
-                  const SizedBox(height: 7),
+                  Container(width: 37 * scale, height: 37 * scale,
+                    decoration: BoxDecoration(color: gold.withValues(alpha: .16),
+                      shape: BoxShape.circle, border: Border.all(
+                        color: gold.withValues(alpha: .35))),
+                    child: Icon(sections[i].icon, color: gold, size: 23 * scale)),
+                  const SizedBox(height: 5),
                   FittedBox(fit: BoxFit.scaleDown, child: Text(sections[i].title,
                     textAlign: TextAlign.center, style: const TextStyle(
                       color: cream, fontSize: 15, fontWeight: FontWeight.bold))),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(sections[i].detail,
+                    textAlign: TextAlign.center, style: const TextStyle(
+                      color: gold, fontSize: 10))),
                 ]))))),
           SizedBox(height: 9 * heightScale),
           Row(children: [
@@ -213,8 +235,22 @@ class HomePage extends StatelessWidget {
             maxLines: 1, style: TextStyle(color: gold, fontSize: 12)),
           SizedBox(height: 5 * heightScale),
         ]));
-    })));
+      })),
+    ]));
   }
+}
+
+class _HomeOrnament extends StatelessWidget {
+  const _HomeOrnament({required this.size});
+  final double size;
+  @override
+  Widget build(BuildContext context) => IgnorePointer(child: Container(
+    width: size, height: size,
+    decoration: BoxDecoration(shape: BoxShape.circle,
+      border: Border.all(color: gold.withValues(alpha: .10), width: 1.5)),
+    child: Padding(padding: const EdgeInsets.all(25), child: Container(
+      decoration: BoxDecoration(shape: BoxShape.circle,
+        border: Border.all(color: gold.withValues(alpha: .07), width: 1.5)))));
 }
 
 void _unavailable(BuildContext context, String message) {
