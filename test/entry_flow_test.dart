@@ -11,9 +11,12 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.runAsync(() => HisnCorpus.load());
     await tester.pumpWidget(const MaterialApp(home: HisnPage()));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('أذكار الاستيقاظ من النوم'), findsOneWidget);
     await tester.tap(find.text('أذكار الاستيقاظ من النوم'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('الذكر 1 من 4'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
