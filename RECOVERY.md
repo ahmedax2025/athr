@@ -1,6 +1,6 @@
 # أثر لا ينقطع — Recovery baseline
 
-Original release: 1.0.2. Android package: `com.atharlayanqati` (previous project identifier).
+Original release: 1.0.2. Android package verified from the original APK manifest: `com.atharlayanqati.athr`; original versionCode: 3, versionName: 1.0.2.
 
 This repository is a reconstruction, not the recovered original Dart source. The release APK contains compiled Flutter code and recoverable assets. Keep personal photos and signing credentials outside public version control.
 

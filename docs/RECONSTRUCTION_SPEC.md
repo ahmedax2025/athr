@@ -1,6 +1,6 @@
 # Athr reconstruction specification
 
-Reconstruct the latest requested November 24 design, not an older release. Android package com.atharlayanqati. Emerald and gold Arabic RTL.
+Reconstruct the latest requested November 24 design, not an older release. Android package com.atharlayanqati.athr (verified from APK manifest). Emerald and gold Arabic RTL.
 
 ## Home
 Single viewport without scrolling; memorial card; compact top-side daily wird button opens ordinary Quran last page; unified notifications entry; separate non-notification settings gear.

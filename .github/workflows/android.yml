@@ -26,9 +26,13 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p=Path('android/app/build.gradle.kts')
-          s=p.read_text().replace('applicationId = "com.atharlayanqati.athr_la_yanqati"', 'applicationId = "com.atharlayanqati"')
-          if 'applicationId = "com.atharlayanqati"' not in s:
+          s=p.read_text().replace('applicationId = "com.atharlayanqati.athr_la_yanqati"', 'applicationId = "com.atharlayanqati.athr"')
+          if 'applicationId = "com.atharlayanqati.athr"' not in s:
               raise SystemExit('Android package ID was not set')
+          s=s.replace('minSdk = flutter.minSdkVersion', 'minSdk = 23')
+          s=s.replace('ndkVersion = flutter.ndkVersion', 'ndkVersion = "27.0.12077973"')
+          if 'minSdk = 23' not in s or 'ndkVersion = "27.0.12077973"' not in s:
+              raise SystemExit('Android SDK requirements were not set')
           p.write_text(s)
           manifest=Path('android/app/src/main/AndroidManifest.xml')
           xml=manifest.read_text()
