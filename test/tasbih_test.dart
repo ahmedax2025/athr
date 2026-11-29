@@ -1,9 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:athr_la_yanqati/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('home and tasbih counter respond to taps', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const AthrApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الدخول إلى التطبيق'));
+    await tester.pumpAndSettle();
     expect(find.text('عبدالوكيل عبدالسيد محمد'), findsOneWidget);
     await tester.tap(find.text('السبحة'));
     await tester.pumpAndSettle();
