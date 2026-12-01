@@ -5,10 +5,10 @@ import 'features/khatma.dart';
 import 'features/hisn.dart';
 import 'features/mushaf_reader.dart';
 
-const emerald = Color(0xFF062E2A);
-const green = Color(0xFF105849);
-const gold = Color(0xFFD6B36A);
-const cream = Color(0xFFF5EDDA);
+const emerald = Color(0xFF263B49);
+const green = Color(0xFF597480);
+const gold = Color(0xFFA9B8BD);
+const cream = Color(0xFFFAF8F3);
 
 void main() => runApp(const AthrApp());
 
@@ -72,7 +72,7 @@ class _MemorialGateState extends State<MemorialGate> {
               style: TextStyle(color: cream, fontSize: 12)),
             const SizedBox(height: 12),
             Container(width: 360, height: 315,
-              decoration: BoxDecoration(color: const Color(0xFF155647),
+              decoration: BoxDecoration(color: const Color(0xFF354E5B),
                 borderRadius: BorderRadius.circular(25),
                 border: Border.all(color: gold, width: 1),
                 boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .26),
@@ -92,7 +92,7 @@ class _MemorialGateState extends State<MemorialGate> {
                 fontSize: 28, fontWeight: FontWeight.bold)),
             const SizedBox(height: 7),
             Container(width: 344, height: 128, padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(color: const Color(0xFF125044),
+              decoration: BoxDecoration(color: const Color(0xFF304753),
                 borderRadius: BorderRadius.circular(17),
                 border: Border.all(color: gold.withValues(alpha: .5))),
               child: const Column(mainAxisAlignment: MainAxisAlignment.center,
@@ -149,148 +149,95 @@ class HomePage extends StatelessWidget {
       (title: 'السبحة', detail: 'ذكر وطمأنينة', icon: Icons.radio_button_checked, page: TasbihPage()),
       (title: 'مواقيت الصلاة', detail: 'اعرف موعدها', icon: Icons.mosque, page: PrayerPage()),
     ];
-    return Scaffold(body: Stack(children: [
-      const Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(
-        gradient: RadialGradient(center: Alignment(-.7, -.85), radius: 1.4,
-          colors: [Color(0xFF135244), Color(0xFF07372F), emerald])))),
-      Positioned(top: -160, left: -105, child: _HomeOrnament(size: 330)),
-      Positioned(bottom: -150, right: -115, child: _HomeOrnament(size: 300)),
-      SafeArea(child: LayoutBuilder(builder: (context, size) {
-      // Scale the composition as one unit so the home never needs scrolling.
-      final scale = (size.maxWidth / 390).clamp(.72, 1.12);
-      final heightScale = (size.maxHeight / 850).clamp(.60, 1.05);
-      final cardHeight = 160.0 * heightScale;
-      final sectionHeight = 106.0 * heightScale;
-      final compactTiles = sectionHeight < 90;
-      const border = BorderSide(color: Color(0xFFB99957), width: .85);
-      BoxDecoration card([double radius = 22]) => BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [Color(0xFF1C6A54), Color(0xFF0C4A3C), Color(0xFF07352D)]),
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.fromBorderSide(border),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .27),
-          blurRadius: 24, offset: const Offset(0, 11)),
-          BoxShadow(color: gold.withValues(alpha: .08), blurRadius: 15)]);
-      void open(Widget? page) {
-        if (page == null) {
-          _unavailable(context, 'هذا القسم قيد الاستعادة بعد التحقق من بياناته الأصلية.');
-          return;
-        }
-        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+    const ink = Color(0xFF263B49);
+    const paper = Color(0xFFFAF8F3);
+    const stone = Color(0xFFE3DFD5);
+    const blue = Color(0xFF597480);
+    void open(Widget? page) {
+      if (page == null) {
+        _unavailable(context, 'هذا القسم قيد الاستعادة.');
+        return;
       }
-      return Padding(padding: EdgeInsets.symmetric(horizontal: 16 * scale),
-        child: Column(children: [
-          SizedBox(height: 38 * heightScale, child: Row(children: [
-            const Icon(Icons.auto_awesome, color: gold, size: 20),
-            const SizedBox(width: 8),
-            const Expanded(child: Text('أثر لا ينقطع', style: TextStyle(
-              color: gold, fontSize: 21, fontWeight: FontWeight.bold))),
-            IconButton(tooltip: 'الإعدادات', icon: const Icon(Icons.settings_outlined),
-              onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
-                builder: (_) => const AppSettingsPage()))),
-          ])),
-          SizedBox(height: 9 * heightScale),
-          InkWell(onTap: () => _unavailable(context, 'مركز التنبيهات قيد الاستعادة.'),
-            child: Container(height: 61 * heightScale, decoration: card(),
-              padding: const EdgeInsets.symmetric(horizontal: 15), child: Row(children: [
-                const Icon(Icons.notifications_active_outlined, color: gold),
-                const SizedBox(width: 12),
-                const Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('مركز التنبيهات', style: TextStyle(color: cream, fontWeight: FontWeight.bold)),
-                    Text('الصلاة • حصن المسلم • الدعاء • الختمات',
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: cream, fontSize: 11)),
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+    }
+    Widget tile(int i, {bool dark = false}) => Expanded(child: _RevealTile(index: i,
+      child: Material(color: dark ? ink : stone, borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias, child: InkWell(onTap: () => open(sections[i].page),
+          child: Padding(padding: const EdgeInsets.all(10), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(sections[i].icon, color: dark ? paper : ink, size: 25),
+              const Spacer(),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(sections[i].title,
+                style: TextStyle(color: dark ? paper : ink, fontSize: 17, fontWeight: FontWeight.bold))),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(sections[i].detail,
+                style: TextStyle(color: dark ? paper : ink, fontSize: 11))),
+            ]))))));
+    return Scaffold(backgroundColor: paper, body: SafeArea(child: LayoutBuilder(
+      builder: (context, bounds) => Center(child: FittedBox(fit: BoxFit.scaleDown,
+        child: SizedBox(width: 390, height: 780, child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              const Expanded(child: Text('أثر لا ينقطع', style: TextStyle(
+                color: ink, fontFamily: 'Amiri', fontSize: 30, fontWeight: FontWeight.bold))),
+              IconButton(tooltip: 'التنبيهات', color: ink, icon: const Icon(Icons.notifications_none),
+                onPressed: () => _unavailable(context, 'مركز التنبيهات قيد الاستعادة.')),
+              IconButton(tooltip: 'الإعدادات', color: ink, icon: const Icon(Icons.settings_outlined),
+                onPressed: () => open(const AppSettingsPage())),
+            ]),
+            const SizedBox(height: 8),
+            Container(height: 208, decoration: BoxDecoration(color: ink,
+              borderRadius: BorderRadius.circular(24)), clipBehavior: Clip.antiAlias,
+              child: Row(children: [
+                SizedBox(width: 145, height: double.infinity, child: Image.asset(
+                  'assets/memorial/father.webp', fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.favorite_border, color: paper))),
+                const Expanded(child: Padding(padding: EdgeInsets.all(13), child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('صَدَقَةٌ جَارِيَةٌ', style: TextStyle(color: gold, fontSize: 13)),
+                    SizedBox(height: 8),
+                    Text('على روح المغفور له بإذن الله', style: TextStyle(color: paper, fontSize: 12)),
+                    Text('عبدالوكيل عبدالسيد محمد', style: TextStyle(color: paper,
+                      fontFamily: 'Amiri', fontSize: 23, height: 1.25, fontWeight: FontWeight.bold)),
+                    SizedBox(height: 12),
+                    Text('اللهم اغفر له وارحمه', style: TextStyle(color: paper, fontSize: 13)),
+                  ]))),
+              ])),
+            const SizedBox(height: 12),
+            Material(color: blue, borderRadius: BorderRadius.circular(16), clipBehavior: Clip.antiAlias,
+              child: InkWell(onTap: () => open(const MushafReader(resume: true)),
+                child: const Padding(padding: EdgeInsets.all(14), child: Row(children: [
+                  Icon(Icons.auto_stories_outlined, color: paper, size: 28),
+                  SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('وردك اليوم', style: TextStyle(color: paper, fontSize: 18, fontWeight: FontWeight.bold)),
+                    Text('أكمل من آخر صفحة قرأتها', style: TextStyle(color: paper, fontSize: 12)),
                   ])),
-                const Icon(Icons.chevron_left, color: gold),
-              ]))),
-          SizedBox(height: 10 * heightScale),
-          Container(height: cardHeight, width: double.infinity,
-            decoration: card(), padding: const EdgeInsets.all(7),
-            child: Row(children: [
-              Container(padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(border: Border.all(color: gold, width: 1.2),
-                  borderRadius: BorderRadius.circular(18)),
-                child: ClipRRect(borderRadius: BorderRadius.circular(14),
-                  child: Image.asset('assets/memorial/father.webp', width: cardHeight * .72,
-                    height: cardHeight - 22, fit: BoxFit.cover))),
-              const SizedBox(width: 10),
-              Expanded(child: FittedBox(fit: BoxFit.scaleDown,
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.star, color: gold, size: 15),
-                  const Text('صَدَقَةٌ جَارِيَةٌ', style: TextStyle(color: gold,
-                    fontSize: 17, fontWeight: FontWeight.bold)),
-                  const Text('على روح المغفور له بإذن الله', style: TextStyle(color: cream)),
-                  const Text('عبدالوكيل عبدالسيد محمد', style: TextStyle(
-                    color: gold, fontSize: 18, fontWeight: FontWeight.bold)),
-                  const Text('اللَّهُمَّ اغْفِرْ لَهُ وَارْحَمْهُ',
-                    style: TextStyle(color: cream)),
-                ]))),
-            ])),
-          SizedBox(height: 10 * heightScale),
-          Container(height: 108 * heightScale, width: double.infinity,
-            decoration: card(), padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const Row(children: [Icon(Icons.auto_stories, color: gold),
-                SizedBox(width: 8), Text('وردك اليوم', style: TextStyle(
-                  color: cream, fontSize: 21, fontWeight: FontWeight.bold))]),
-              InkWell(onTap: () => open(const MushafReader(resume: true)),
-                child: const Padding(padding: EdgeInsets.symmetric(vertical: 7),
-                  child: Row(children: [Icon(Icons.menu_book, color: gold, size: 19),
-                    SizedBox(width: 8), Expanded(child: Text('أكمل من آخر صفحة قرأتها',
-                      style: TextStyle(color: cream))),
-                    CircleAvatar(radius: 15, backgroundColor: gold,
-                      child: Icon(Icons.play_arrow, color: emerald, size: 19))]))),
-            ])),
-          SizedBox(height: 10 * heightScale),
-          const Align(alignment: Alignment.centerRight,
-            child: Text('أبواب الخير', style: TextStyle(
-              color: cream, fontFamily: 'Amiri',
-              fontSize: 26, fontWeight: FontWeight.bold))),
-          SizedBox(height: 7 * heightScale),
-          SizedBox(height: sectionHeight * 2 + 8, child: GridView.builder(
-            physics: const NeverScrollableScrollPhysics(), itemCount: sections.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8,
-              mainAxisExtent: sectionHeight),
-            itemBuilder: (_, i) => _RevealTile(index: i,
-              child: InkWell(borderRadius: BorderRadius.circular(18),
-              onTap: () => open(sections[i].page),
-              child: Container(decoration: card(18), padding: const EdgeInsets.all(4),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Container(width: (compactTiles ? 26 : 37) * scale,
-                    height: (compactTiles ? 26 : 37) * scale,
-                    decoration: BoxDecoration(color: gold.withValues(alpha: .16),
-                      shape: BoxShape.circle, border: Border.all(
-                        color: gold.withValues(alpha: .35))),
-                    child: Icon(sections[i].icon, color: gold,
-                      size: (compactTiles ? 17 : 23) * scale)),
-                  SizedBox(height: compactTiles ? 2 : 5),
-                  FittedBox(fit: BoxFit.scaleDown, child: Text(sections[i].title,
-                    textAlign: TextAlign.center, style: const TextStyle(
-                      color: cream, fontFamily: 'Amiri',
-                        fontSize: 18, fontWeight: FontWeight.bold))),
-                  if (!compactTiles) FittedBox(fit: BoxFit.scaleDown,
-                    child: Text(sections[i].detail,
-                      textAlign: TextAlign.center, style: const TextStyle(
-                        color: gold, fontSize: 10))),
-                ])))))),
-          SizedBox(height: 9 * heightScale),
-          Row(children: [
-            Expanded(child: OutlinedButton(onPressed: () => _unavailable(context,
-              'الدعاء قيد الاستعادة.'), child: const Text('♡  ادعُ له'))),
-            const SizedBox(width: 9),
-            Expanded(child: FilledButton(onPressed: () => _unavailable(context,
-              'بيانات التواصل قيد الاستعادة.'), child: const Text('تواصل معنا'))),
-          ]),
-          const Spacer(),
-          const Text('اللَّهُمَّ اجْعَلْ هَذَا الْعَمَلَ نُورًا وَرَحْمَةً لَهُ',
-            maxLines: 1, style: TextStyle(color: gold, fontSize: 12)),
-          SizedBox(height: 5 * heightScale),
-        ]));
-      })),
-    ]));
+                  Icon(Icons.arrow_back, color: paper),
+                ])))),
+            const SizedBox(height: 10),
+            const Text('أبواب الخير', style: TextStyle(color: ink, fontFamily: 'Amiri',
+              fontSize: 25, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Expanded(flex: 12, child: Row(children: [tile(0, dark: true), const SizedBox(width: 9), tile(2)])),
+            const SizedBox(height: 9),
+            Expanded(flex: 10, child: Row(children: [tile(5), const SizedBox(width: 9), tile(1), const SizedBox(width: 9), tile(4)])),
+            const SizedBox(height: 9),
+            Expanded(flex: 9, child: Row(children: [tile(3), const SizedBox(width: 9),
+              Expanded(child: Material(color: stone, borderRadius: BorderRadius.circular(18),
+                child: InkWell(borderRadius: BorderRadius.circular(18),
+                  onTap: () => _unavailable(context, 'بيانات التواصل قيد الاستعادة.'),
+                  child: const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.mail_outline, color: ink), Text('تواصل معنا', style: TextStyle(color: ink)),
+                  ])))))])),
+            const SizedBox(height: 10),
+            TextButton(onPressed: () => showDialog<void>(context: context, builder: (ctx) =>
+              AlertDialog(title: const Text('دعوة من القلب'), content: const Text('اللهم اغفر له وارحمه وعافه واعف عنه'),
+                actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('آمين'))])),
+              child: const Text('♡  ادعُ له', style: TextStyle(color: ink))),
+          ])))))));
   }
 }
 
@@ -467,7 +414,7 @@ class _TasbihPageState extends State<TasbihPage> {
           decoration: BoxDecoration(
             gradient: const LinearGradient(begin: Alignment.topRight,
               end: Alignment.bottomLeft,
-              colors: [Color(0xFF19705B), Color(0xFF0E5143), emerald]),
+              colors: [Color(0xFF597480), Color(0xFF354E5B), emerald]),
             border: Border.all(color: gold, width: 1.4),
             borderRadius: BorderRadius.circular(29),
             boxShadow: [BoxShadow(color: emerald.withValues(alpha: .2),
@@ -489,8 +436,8 @@ class _TasbihPageState extends State<TasbihPage> {
                     gradient: LinearGradient(begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: goal > 0 && count >= goal
-                        ? [const Color(0xFFD7B875), const Color(0xFFBA9048)]
-                        : [const Color(0xFF135B4B), emerald]),
+                        ? [const Color(0xFFE3DFD5), const Color(0xFFA9B8BD)]
+                        : [const Color(0xFF354E5B), emerald]),
                     border: Border.all(color: gold, width: 2.5),
                     boxShadow: [BoxShadow(color: gold.withValues(alpha: .17),
                       blurRadius: 22)]),
