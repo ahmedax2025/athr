@@ -15,7 +15,7 @@ void main() {
     await tester.tap(find.byKey(const Key('memorial-heart')));
     await tester.pumpAndSettle();
     expect(find.text('عبدالوكيل عبدالسيد محمد'), findsOneWidget);
-    await tester.tap(find.text('السبحة'));
+    await tester.tap(find.text('السبحة الإلكترونية'));
     await tester.pumpAndSettle();
     expect(find.text('0'), findsOneWidget);
     await tester.tap(find.byKey(const Key('tasbih-tap')));

@@ -1,87 +1,472 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../main.dart' show emerald, green, gold, cream;
+import '../core/services/platform_bridge.dart';
+import '../core/services/preferences_service.dart';
+import '../core/theme/athr_theme.dart';
+import '../core/utils/hijri_date.dart';
+import '../core/widgets/athr_components.dart';
 
 const trackedPrayers = ['الفجر', 'الظهر', 'العصر', 'المغرب', 'العشاء'];
 
-String prayerDayKey(DateTime day) =>
-    '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+String prayerDayKey(DateTime day) => dayKey(day);
 
 class PrayerJournal {
   PrayerJournal(this.prefs);
   final SharedPreferences prefs;
 
-  String _key(DateTime day, String prayer) => 'prayer_${prayerDayKey(day)}_$prayer';
+  String _key(DateTime day, String prayer) =>
+      'prayer_${prayerDayKey(day)}_$prayer';
 
-  bool completed(DateTime day, String prayer) => prefs.getBool(_key(day, prayer)) ?? false;
+  bool completed(DateTime day, String prayer) =>
+      prefs.getBool(_key(day, prayer)) ?? false;
 
   Future<void> setCompleted(DateTime day, String prayer, bool value) async {
-    if (!trackedPrayers.contains(prayer)) throw ArgumentError.value(prayer, 'prayer');
+    if (!trackedPrayers.contains(prayer)) {
+      throw ArgumentError.value(prayer, 'prayer');
+    }
     await prefs.setBool(_key(day, prayer), value);
   }
 
-  int count(DateTime day) => trackedPrayers.where((p) => completed(day, p)).length;
+  int count(DateTime day) =>
+      trackedPrayers.where((p) => completed(day, p)).length;
 
-  List<int> lastSevenDays(DateTime today) => List.generate(7, (i) =>
-      count(DateTime(today.year, today.month, today.day).subtract(Duration(days: 6 - i))));
+  List<int> lastSevenDays(DateTime today) => List.generate(
+        7,
+        (i) => count(
+          DateTime(today.year, today.month, today.day)
+              .subtract(Duration(days: 6 - i)),
+        ),
+      );
+
+  int perfectDaysInMonth(int year, int month) {
+    final daysInMonth = DateUtils.getDaysInMonth(year, month);
+    var total = 0;
+    for (var d = 1; d <= daysInMonth; d++) {
+      if (count(DateTime(year, month, d)) == 5) total++;
+    }
+    return total;
+  }
 }
 
 class PrayerTrackingPage extends StatefulWidget {
   const PrayerTrackingPage({super.key});
+
   @override
   State<PrayerTrackingPage> createState() => _PrayerTrackingPageState();
 }
 
 class _PrayerTrackingPageState extends State<PrayerTrackingPage> {
-  PrayerJournal? journal;
-  DateTime day = DateTime.now();
+  final settings = AppSettingsController.instance;
+  PrayerJournal? _journal;
+  DateTime _selectedDay = DateTime.now();
+  late DateTime _calendarMonth =
+      DateTime(DateTime.now().year, DateTime.now().month);
 
   @override
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((prefs) {
-      if (mounted) setState(() => journal = PrayerJournal(prefs));
+      if (mounted) setState(() => _journal = PrayerJournal(prefs));
     });
+  }
+
+  Future<void> _togglePrayer(String prayer, bool next) async {
+    final j = _journal;
+    if (j == null) return;
+    if (settings.hapticsEnabled) HapticFeedback.selectionClick();
+    await j.setCompleted(_selectedDay, prayer, next);
+    if (!mounted) return;
+    setState(() {});
+    if (next && j.count(_selectedDay) == 5) {
+      if (settings.hapticsEnabled) HapticFeedback.mediumImpact();
+      showAthrSnack(context, 'ما شاء الله، أتممت الصلوات الخمس لهذا اليوم');
+    }
+  }
+
+  Future<void> _remindPrayer(String prayer) async {
+    final enabled = settings.isPrayerAdhanEnabled(prayer);
+    await settings.setPrayerAdhanEnabled(prayer, true);
+    if (PlatformBridge.isAndroid) {
+      await PlatformBridge.sendTestNotification(
+        title: 'تذكير صلاة $prayer',
+        body: enabled
+            ? 'سيصلك تنبيه صلاة $prayer في موعدها بإذن الله'
+            : 'تم تفعيل تذكير صلاة $prayer',
+        channelId: 'athr_prayer_pre_post',
+      );
+    }
+    if (mounted) {
+      showAthrSnack(context, 'تذكير صلاة $prayer مفعّل');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final data = journal;
-    return Scaffold(appBar: AppBar(title: const Text('متابعة الصلاة')),
-      body: data == null ? const Center(child: CircularProgressIndicator()) :
-      SafeArea(child: ListView(padding: const EdgeInsets.all(18), children: [
-        const Text('متابعة اختيارية لنفسك، يمكنك تعديل أي تسجيل.',
-          style: TextStyle(color: cream)),
-        const SizedBox(height: 14),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          IconButton(tooltip: 'اليوم السابق', onPressed: () => setState(() =>
-            day = DateTime(day.year, day.month, day.day - 1)),
-            icon: const Icon(Icons.chevron_right, color: gold)),
-          Text(prayerDayKey(day), style: const TextStyle(color: gold, fontSize: 20)),
-          IconButton(tooltip: 'اليوم التالي', onPressed: () => setState(() =>
-            day = DateTime(day.year, day.month, day.day + 1)),
-            icon: const Icon(Icons.chevron_left, color: gold)),
-        ]),
-        ...trackedPrayers.map((prayer) => Card(color: green, child: CheckboxListTile(
-          activeColor: gold, checkColor: emerald,
-          title: Text(prayer, style: const TextStyle(color: cream, fontSize: 20)),
-          subtitle: Text(data.completed(day, prayer) ? 'صليت الحمد لله' : 'لم تُسجّل بعد',
-            style: const TextStyle(color: cream)),
-          value: data.completed(day, prayer),
-          onChanged: (value) async {
-            await data.setCompleted(day, prayer, value ?? false);
-            if (mounted) setState(() {});
-          }))),
-        const SizedBox(height: 16),
-        Text('هذا اليوم: ${data.count(day)} من 5', style: const TextStyle(color: gold, fontSize: 20)),
-        const SizedBox(height: 16),
-        const Text('الأيام السبعة الأخيرة', style: TextStyle(color: cream, fontSize: 19)),
-        ...List.generate(7, (i) {
-          final date = DateTime.now().subtract(Duration(days: 6 - i));
-          return ListTile(dense: true,
-            title: Text(prayerDayKey(date), style: const TextStyle(color: cream)),
-            trailing: Text('${data.count(date)}/5', style: const TextStyle(color: gold)));
-        }),
-      ])));
+    final j = _journal;
+    final scheme = Theme.of(context).colorScheme;
+    final today = DateTime.now();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('متابعة الصلاة اليومية')),
+      body: j == null
+          ? const Center(child: CircularProgressIndicator())
+          : SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  // Daily Summary Hero
+                  SatinCard(
+                    darkAccent: true,
+                    padding: const EdgeInsets.all(18),
+                    child: Row(
+                      children: [
+                        AnimatedProgressRing(
+                          progress: j.count(_selectedDay) / 5.0,
+                          size: 74,
+                          strokeWidth: 7,
+                          trackColor: Colors.white.withValues(alpha: 0.16),
+                          progressColor: AthrPalette.goldLight,
+                          child: Text(
+                            '${j.count(_selectedDay)}/5',
+                            style: const TextStyle(
+                              color: AthrPalette.inkDark,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                j.count(_selectedDay) == 5
+                                    ? 'تقبّل الله صلاتك لهذا اليوم'
+                                    : 'متابعة شخصية هادئة لصلواتك',
+                                style: const TextStyle(
+                                  color: AthrPalette.goldLight,
+                                  fontFamily: 'Amiri',
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${HijriDate.formatHijri(_selectedDay, adjustment: settings.hijriAdjustment)}\nبياناتك محفوظة محليًا بخصوصية تامة',
+                                style: TextStyle(
+                                  color:
+                                      AthrPalette.inkDark.withValues(alpha: 0.84),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Day Selector
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton(
+                        tooltip: 'اليوم السابق',
+                        onPressed: () => setState(() {
+                          _selectedDay = DateTime(
+                            _selectedDay.year,
+                            _selectedDay.month,
+                            _selectedDay.day - 1,
+                          );
+                        }),
+                        icon: const Icon(Icons.chevron_right_rounded),
+                      ),
+                      Text(
+                        '${HijriDate.weekdayArabic(_selectedDay)} · ${prayerDayKey(_selectedDay)}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'اليوم التالي',
+                        onPressed: prayerDayKey(_selectedDay) == prayerDayKey(today)
+                            ? null
+                            : () => setState(() {
+                                  _selectedDay = DateTime(
+                                    _selectedDay.year,
+                                    _selectedDay.month,
+                                    _selectedDay.day + 1,
+                                  );
+                                }),
+                        icon: const Icon(Icons.chevron_left_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+
+                  // 5 Prayer Rows
+                  for (final prayer in trackedPrayers) ...[
+                    Builder(
+                      builder: (context) {
+                        final done = j.completed(_selectedDay, prayer);
+                        return Card(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  backgroundColor: done
+                                      ? AthrPalette.petroleum
+                                      : AthrPalette.gold.withValues(alpha: 0.18),
+                                  child: Icon(
+                                    done
+                                        ? Icons.check_rounded
+                                        : Icons.mosque_outlined,
+                                    color: done
+                                        ? AthrPalette.goldLight
+                                        : AthrPalette.petroleum,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        prayer,
+                                        style: const TextStyle(
+                                          fontFamily: 'Amiri',
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      Text(
+                                        done ? 'صليت الحمد لله' : 'لم تُسجّل بعد',
+                                        style: TextStyle(
+                                          color: done
+                                              ? AthrPalette.success
+                                              : scheme.onSurfaceVariant,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'ذكّرني',
+                                  onPressed: () => _remindPrayer(prayer),
+                                  icon: const Icon(
+                                    Icons.notifications_active_outlined,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: done
+                                        ? AthrPalette.success
+                                        : AthrPalette.petroleum,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 8,
+                                    ),
+                                  ),
+                                  onPressed: () => _togglePrayer(prayer, !done),
+                                  child: Text(done ? 'تعديل' : 'صليت'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+
+                  const SizedBox(height: 16),
+
+                  // Weekly Summary
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'ملخص الأسبوع الأخير',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: List.generate(7, (i) {
+                              final date =
+                                  today.subtract(Duration(days: 6 - i));
+                              final c = j.count(date);
+                              return Expanded(
+                                child: Column(
+                                  children: [
+                                    Container(
+                                      width: 32,
+                                      height: 32,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: c == 5
+                                            ? AthrPalette.petroleum
+                                            : c > 0
+                                                ? AthrPalette.gold
+                                                    .withValues(alpha: 0.35)
+                                                : scheme.outline
+                                                    .withValues(alpha: 0.2),
+                                      ),
+                                      child: Center(
+                                        child: Text(
+                                          '$c',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: c == 5
+                                                ? AthrPalette.goldLight
+                                                : scheme.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      HijriDate.weekdayArabic(date)
+                                          .substring(0, 3),
+                                      style: const TextStyle(fontSize: 10.5),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Monthly Calendar
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              IconButton(
+                                onPressed: () => setState(() {
+                                  _calendarMonth = DateTime(
+                                    _calendarMonth.year,
+                                    _calendarMonth.month - 1,
+                                  );
+                                }),
+                                icon: const Icon(Icons.chevron_right_rounded),
+                              ),
+                              Text(
+                                '${HijriDate.gregorianMonthNames[_calendarMonth.month - 1]} ${_calendarMonth.year} · مكتملة 5/5: ${j.perfectDaysInMonth(_calendarMonth.year, _calendarMonth.month)} يوم',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: () => setState(() {
+                                  _calendarMonth = DateTime(
+                                    _calendarMonth.year,
+                                    _calendarMonth.month + 1,
+                                  );
+                                }),
+                                icon: const Icon(Icons.chevron_left_rounded),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          _buildMonthGrid(context, j),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _buildMonthGrid(BuildContext context, PrayerJournal journal) {
+    final daysCount = DateUtils.getDaysInMonth(
+      _calendarMonth.year,
+      _calendarMonth.month,
+    );
+    final scheme = Theme.of(context).colorScheme;
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 7,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
+      ),
+      itemCount: daysCount,
+      itemBuilder: (context, idx) {
+        final day = DateTime(_calendarMonth.year, _calendarMonth.month, idx + 1);
+        final count = journal.count(day);
+        final selected = prayerDayKey(day) == prayerDayKey(_selectedDay);
+        final bg = count == 5
+            ? AthrPalette.petroleum
+            : count > 0
+                ? AthrPalette.gold.withValues(alpha: 0.28)
+                : scheme.surfaceContainerHighest.withValues(alpha: 0.4);
+        return InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _selectedDay = day),
+          child: Container(
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: selected ? AthrPalette.goldDark : Colors.transparent,
+                width: selected ? 1.8 : 0,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${idx + 1}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: count == 5 ? AthrPalette.inkDark : scheme.onSurface,
+                  ),
+                ),
+                if (count > 0 && count < 5)
+                  Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: 9,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 }
