@@ -31,6 +31,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // NDK 27.0.12077973 is installed locally; skip Flutter's dummy CMake trigger.
+    externalNativeBuild {
+        cmake {
+            path = null
+        }
+    }
 }
 
 dependencies {
