@@ -62,7 +62,9 @@ class MainActivity : AudioServiceActivity() {
                         val reqIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                             data = pkgUri
                         }
-                        if (!startActivitySafely(reqIntent)) {
+                        try {
+                            startActivity(reqIntent)
+                        } catch (_: Exception) {
                             startActivitySafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                         }
                         result.success(null)
