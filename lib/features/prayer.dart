@@ -3,6 +3,7 @@ import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/services/platform_bridge.dart';
 import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/utils/hijri_date.dart';
@@ -118,6 +119,7 @@ class PrayerCalculator {
     final savedCity = prefs.getString('prayer_city');
     final savedLat = prefs.getDouble('prayer_lat');
     final savedLng = prefs.getDouble('prayer_lng');
+    final savedGpsLabel = prefs.getString('prayer_city_label');
     final method = methodFromKey(prefs.getString('prayer_method'));
     final params = buildParams(method, settings);
 
@@ -131,7 +133,9 @@ class PrayerCalculator {
       label = savedCity;
     } else if (savedLat != null && savedLng != null) {
       coords = Coordinates(savedLat, savedLng);
-      label = 'موقعك الحالي';
+      label = (savedGpsLabel != null && savedGpsLabel.trim().isNotEmpty)
+          ? savedGpsLabel.trim()
+          : '${savedLat.toStringAsFixed(2)}°، ${savedLng.toStringAsFixed(2)}°';
     } else {
       final cairo = cities['القاهرة']!;
       coords = Coordinates(cairo.$1, cairo.$2);
@@ -178,22 +182,22 @@ class PrayerPage extends StatefulWidget {
   State<PrayerPage> createState() => _PrayerPageState();
 }
 
-class _PrayerPageState extends State<PrayerPage> {
+class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   final settings = AppSettingsController.instance;
   PrayerTimes? _times;
   Coordinates? _coordinates;
   String? _selectedCity;
+  String? _gpsLabel;
   bool _usingDefaultCity = false;
   CalculationMethod _method = CalculationMethod.egyptian;
   DateTime _now = DateTime.now();
   Timer? _timer;
-  String? _error;
-  bool _loading = false;
   PrayerJournal? _journal;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadPreferences();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -208,9 +212,24 @@ class _PrayerPageState extends State<PrayerPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _reloadJournalOnly();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _reloadJournalOnly() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    if (!mounted) return;
+    setState(() => _journal = PrayerJournal(prefs));
   }
 
   Future<void> _loadPreferences() async {
@@ -219,18 +238,37 @@ class _PrayerPageState extends State<PrayerPage> {
     final savedCity = prefs.getString('prayer_city');
     final savedLat = prefs.getDouble('prayer_lat');
     final savedLng = prefs.getDouble('prayer_lng');
+    final savedGpsLabel = prefs.getString('prayer_city_label');
     final savedMethod = prefs.getString('prayer_method');
     if (!mounted) return;
 
     setState(() {
       _journal = PrayerJournal(prefs);
       _method = PrayerCalculator.methodFromKey(savedMethod);
+      _gpsLabel = savedGpsLabel;
     });
 
     if (savedCity != null && cities.containsKey(savedCity)) {
-      await _selectCity(savedCity, persist: false);
+      final point = cities[savedCity]!;
+      setState(() {
+        _selectedCity = savedCity;
+        _usingDefaultCity = false;
+      });
+      _calculate(Coordinates(point.$1, point.$2));
     } else if (savedLat != null && savedLng != null) {
+      setState(() {
+        _selectedCity = null;
+        _usingDefaultCity = false;
+      });
       _calculate(Coordinates(savedLat, savedLng));
+      if (savedGpsLabel == null || savedGpsLabel.trim().isEmpty) {
+        final resolved =
+            await PlatformBridge.reverseGeocodeCity(savedLat, savedLng);
+        if (resolved != null && mounted) {
+          await prefs.setString('prayer_city_label', resolved);
+          setState(() => _gpsLabel = resolved);
+        }
+      }
     } else {
       final cairo = cities['القاهرة']!;
       setState(() {
@@ -249,69 +287,49 @@ class _PrayerPageState extends State<PrayerPage> {
       setState(() {
         _coordinates = point;
         _times = result;
-        _error = null;
       });
     }
     NotificationScheduler.rescheduleFromCurrentSettings();
   }
 
-  Future<void> _selectCity(String city, {bool persist = true}) async {
-    final point = cities[city]!;
-    if (persist) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('prayer_city', city);
-      await prefs.remove('prayer_lat');
-      await prefs.remove('prayer_lng');
-    }
-    if (!mounted) return;
-    setState(() {
-      _selectedCity = city;
-      _usingDefaultCity = false;
-    });
-    _calculate(Coordinates(point.$1, point.$2));
-  }
-
-  Future<void> _detectGps() async {
-    if (_loading) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        throw Exception('اسمح بالوصول للموقع من إعدادات الهاتف لحساب المواقيت');
-      }
-      final location = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 20),
-        ),
-      );
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('prayer_city');
-      await prefs.setDouble('prayer_lat', location.latitude);
-      await prefs.setDouble('prayer_lng', location.longitude);
-      if (mounted) {
-        setState(() {
-          _selectedCity = null;
-          _usingDefaultCity = false;
-        });
-        _calculate(Coordinates(location.latitude, location.longitude));
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
   String _format(DateTime time) =>
       '${(time.hour % 12 == 0 ? 12 : time.hour % 12).toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')} ${time.hour >= 12 ? 'م' : 'ص'}';
+
+  Future<void> _openCalculationSettings() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => const PrayerCalculationSettingsPage(),
+      ),
+    );
+    await _loadPreferences();
+  }
+
+  double _nextPrayerProgress(
+    List<(String, DateTime)> entries,
+    DateTime? nextTime,
+  ) {
+    if (entries.isEmpty || nextTime == null || _coordinates == null) return 0;
+    final trackedOnly = entries.where((e) => e.$1 != 'الشروق').toList();
+    final passed = trackedOnly.where((e) => !e.$2.isAfter(_now)).toList();
+
+    DateTime prevTime;
+    if (passed.isNotEmpty) {
+      prevTime = passed.last.$2;
+    } else {
+      final yesterday = PrayerTimes(
+        _coordinates!,
+        DateComponents.from(_now.subtract(const Duration(days: 1))),
+        PrayerCalculator.buildParams(_method, settings),
+      );
+      prevTime = yesterday.isha;
+    }
+
+    final totalSec = nextTime.difference(prevTime).inSeconds;
+    if (totalSec <= 0) return 0;
+    final elapsedSec = _now.difference(prevTime).inSeconds;
+    return (elapsedSec / totalSec).clamp(0.0, 1.0);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -342,6 +360,12 @@ class _PrayerPageState extends State<PrayerPage> {
         ? '--:--:--'
         : '${remaining.inHours.toString().padLeft(2, '0')}:${(remaining.inMinutes % 60).toString().padLeft(2, '0')}:${(remaining.inSeconds % 60).toString().padLeft(2, '0')}';
 
+    final progress = _nextPrayerProgress(entries, nextTime);
+    final locationDisplay = _usingDefaultCity
+        ? 'القاهرة افتراضيًا · اختر مدينتك'
+        : (_selectedCity ??
+            (_gpsLabel?.isNotEmpty == true ? _gpsLabel! : 'موقعك الحالي'));
+
     const icons = <String, IconData>{
       'الفجر': Icons.wb_twilight_rounded,
       'الشروق': Icons.wb_sunny_outlined,
@@ -355,6 +379,11 @@ class _PrayerPageState extends State<PrayerPage> {
       appBar: AppBar(
         title: const Text('مواقيت الصلاة'),
         actions: [
+          IconButton(
+            tooltip: 'إعدادات الحساب والموقع',
+            icon: const Icon(Icons.tune_rounded),
+            onPressed: _openCalculationSettings,
+          ),
           IconButton(
             tooltip: 'الأذان والتنبيهات',
             icon: const Icon(Icons.notifications_active_outlined),
@@ -373,411 +402,380 @@ class _PrayerPageState extends State<PrayerPage> {
               MaterialPageRoute<void>(
                 builder: (_) => const PrayerTrackingPage(),
               ),
-            ).then((_) {
-              if (mounted) setState(() {});
-            }),
+            ).then((_) => _reloadJournalOnly()),
           ),
         ],
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            // Hero Next Prayer Card with Mosque Silhouette
-            ClipRRect(
-              borderRadius: BorderRadius.circular(26),
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                    colors: [
-                      AthrPalette.petroleumMid,
-                      AthrPalette.petroleum,
-                      AthrPalette.petroleumDeep,
-                    ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Compact Hero Next Prayer Card with Mosque Silhouette & Elapsed Bar
+              ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: [
+                        AthrPalette.petroleumMid,
+                        AthrPalette.petroleum,
+                        AthrPalette.petroleumDeep,
+                      ],
+                    ),
+                    border: Border.all(
+                      color: AthrPalette.gold.withValues(alpha: 0.72),
+                      width: 1.2,
+                    ),
+                    borderRadius: BorderRadius.circular(24),
                   ),
-                  border: Border.all(
-                    color: AthrPalette.gold.withValues(alpha: 0.72),
-                    width: 1.2,
-                  ),
-                  borderRadius: BorderRadius.circular(26),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: 110,
-                      child: CustomPaint(
-                        painter: MosqueSilhouettePainter(
-                          color: Colors.black.withValues(alpha: 0.22),
-                          accentColor:
-                              AthrPalette.goldLight.withValues(alpha: 0.5),
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: 82,
+                        child: CustomPaint(
+                          painter: MosqueSilhouettePainter(
+                            color: Colors.black.withValues(alpha: 0.22),
+                            accentColor:
+                                AthrPalette.goldLight.withValues(alpha: 0.5),
+                          ),
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.location_on_outlined,
-                                color: AthrPalette.goldLight,
-                                size: 18,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                        child: Column(
+                          children: [
+                            InkWell(
+                              onTap: _openCalculationSettings,
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: AthrPalette.goldLight
+                                        .withValues(alpha: 0.28),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.location_on_outlined,
+                                      color: AthrPalette.goldLight,
+                                      size: 16,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        locationDisplay,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: AthrPalette.inkDark,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.edit_location_alt_outlined,
+                                      color: AthrPalette.goldLight
+                                          .withValues(alpha: 0.85),
+                                      size: 14,
+                                    ),
+                                  ],
+                                ),
                               ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  _usingDefaultCity
-                                      ? 'القاهرة افتراضيًا · اختر مدينتك'
-                                      : _selectedCity ?? 'موقعك الحالي',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: AthrPalette.inkDark,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              '${HijriDate.formatHijri(_now, adjustment: settings.hijriAdjustment)} · ${HijriDate.formatGregorian(_now)}',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AthrPalette.inkDark
+                                    .withValues(alpha: 0.82),
+                                fontSize: 11.5,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'الصلاة القادمة',
+                                        style: TextStyle(
+                                          color: AthrPalette.goldLight,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: AlignmentDirectional.centerStart,
+                                        child: Text(
+                                          nextName,
+                                          style: const TextStyle(
+                                            color: AthrPalette.inkDark,
+                                            fontFamily: 'Amiri',
+                                            fontSize: 30,
+                                            height: 1.05,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      if (nextTime != null)
+                                        Text(
+                                          _format(nextTime),
+                                          style: const TextStyle(
+                                            color: AthrPalette.goldLight,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: AlignmentDirectional.centerEnd,
+                                        child: Text(
+                                          countdown,
+                                          textDirection: TextDirection.ltr,
+                                          style: const TextStyle(
+                                            color: AthrPalette.goldLight,
+                                            fontSize: 28,
+                                            fontWeight: FontWeight.bold,
+                                            fontFeatures: [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                            letterSpacing: 1,
+                                          ),
+                                        ),
+                                      ),
+                                      const Text(
+                                        'المتبقي على الأذان',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: AthrPalette.inkDark,
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween(begin: 0, end: progress),
+                                duration: const Duration(milliseconds: 500),
+                                builder: (ctx, val, child) => LinearProgressIndicator(
+                                  value: val,
+                                  minHeight: 5.5,
+                                  backgroundColor:
+                                      Colors.white.withValues(alpha: 0.14),
+                                  valueColor: const AlwaysStoppedAnimation(
+                                    AthrPalette.goldLight,
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${HijriDate.formatHijri(_now, adjustment: settings.hijriAdjustment)} · ${HijriDate.formatGregorian(_now)}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: AthrPalette.inkDark.withValues(alpha: 0.8),
-                              fontSize: 12,
                             ),
-                          ),
-                          const SizedBox(height: 14),
-                          const Text(
-                            'الصلاة القادمة',
-                            style: TextStyle(
-                              color: AthrPalette.goldLight,
-                              fontSize: 13,
-                            ),
-                          ),
-                          Text(
-                            nextName,
-                            style: const TextStyle(
-                              color: AthrPalette.inkDark,
-                              fontFamily: 'Amiri',
-                              fontSize: 34,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          if (nextTime != null)
-                            Text(
-                              _format(nextTime),
-                              style: const TextStyle(
-                                color: AthrPalette.goldLight,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          const SizedBox(height: 6),
-                          Text(
-                            countdown,
-                            textDirection: TextDirection.ltr,
-                            style: const TextStyle(
-                              color: AthrPalette.goldLight,
-                              fontSize: 36,
-                              fontWeight: FontWeight.bold,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                              letterSpacing: 1.2,
-                            ),
-                          ),
-                          const Text(
-                            'المتبقي على الأذان',
-                            style: TextStyle(
-                              color: AthrPalette.inkDark,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // Settings Accordion (City, GPS, Method, Madhab, Minute offsets)
-            Card(
-              child: ExpansionTile(
-                leading: const Icon(Icons.tune_rounded),
-                title: const Text('المدينة وطريقة الحساب والتعديل'),
-                childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          key: ValueKey(_selectedCity),
-                          value: _selectedCity,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'اختر المدينة يدويًا',
-                          ),
-                          items: cities.keys
-                              .map(
-                                (name) => DropdownMenuItem(
-                                  value: name,
-                                  child: Text(name),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) _selectCity(v);
-                          },
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      IconButton.filled(
-                        tooltip: 'تحديد موقعي الحالي',
-                        onPressed: _detectGps,
-                        icon: const Icon(Icons.my_location_rounded),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              // Today's Prayer List Header
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'مواقيت اليوم',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Amiri',
+                        fontSize: 21,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: _openCalculationSettings,
+                        icon: const Icon(Icons.tune_rounded, size: 17),
+                        label: const Text('الحساب', style: TextStyle(fontSize: 12.5)),
+                      ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _showUpcomingDaysSheet(context),
+                        icon: const Icon(Icons.calendar_view_week_outlined,
+                            size: 17),
+                        label: const Text('الأيام', style: TextStyle(fontSize: 12.5)),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<CalculationMethod>(
-                    value: _method,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'طريقة الحساب'),
-                    items: const [
-                      CalculationMethod.egyptian,
-                      CalculationMethod.muslim_world_league,
-                      CalculationMethod.umm_al_qura,
-                      CalculationMethod.karachi,
-                      CalculationMethod.north_america,
-                      CalculationMethod.dubai,
-                      CalculationMethod.qatar,
-                      CalculationMethod.kuwait,
-                    ]
-                        .map(
-                          (m) => DropdownMenuItem(
-                            value: m,
-                            child: Text(PrayerCalculator.methodLabel(m)),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) async {
-                      if (v == null) return;
-                      final prefs = await SharedPreferences.getInstance();
-                      await prefs.setString('prayer_method', v.name);
-                      if (mounted) {
-                        setState(() => _method = v);
-                        _calculate(_coordinates);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'shafi', label: Text('العصر: الجمهور')),
-                      ButtonSegment(value: 'hanafi', label: Text('العصر: الحنفي')),
-                    ],
-                    selected: {settings.asrMadhab},
-                    onSelectionChanged: (s) async {
-                      await settings.setAsrMadhab(s.first);
-                      _calculate(_coordinates);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => _showOffsetsDialog(context),
-                    icon: const Icon(Icons.more_time_rounded, size: 18),
-                    label: const Text('تعديل المواقيت بالدقائق'),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 4),
 
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.all(10),
-                child: Text(
-                  _error!,
-                  style: const TextStyle(color: AthrPalette.danger),
-                ),
-              ),
-            if (_loading) const LinearProgressIndicator(),
-
-            const SizedBox(height: 10),
-
-            // Today's Prayer List
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'مواقيت اليوم',
-                  style: TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: 23,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: () => _showUpcomingDaysSheet(context),
-                  icon: const Icon(Icons.calendar_view_week_outlined, size: 18),
-                  label: const Text('الأيام القادمة'),
-                ),
-              ],
-            ),
-
-            for (final item in entries) ...[
-              Builder(
-                builder: (context) {
-                  final isNext = item.$1 == upcoming?.$1;
-                  final isSunrise = item.$1 == 'الشروق';
-                  final done =
-                      !isSunrise && (_journal?.completed(_now, item.$1) ?? false);
-                  return SatinCard(
-                    darkAccent: isNext,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          icons[item.$1],
-                          color: isNext
-                              ? AthrPalette.goldLight
-                              : AthrPalette.petroleum,
+              for (final item in entries) ...[
+                Builder(
+                  builder: (context) {
+                    final isNext = item.$1 == upcoming?.$1;
+                    final isSunrise = item.$1 == 'الشروق';
+                    final done = !isSunrise &&
+                        (_journal?.completed(_now, item.$1) ?? false);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: SatinCard(
+                        darkAccent: isNext,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 9,
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item.$1,
-                                style: TextStyle(
-                                  fontFamily: 'Amiri',
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.bold,
-                                  color: isNext ? AthrPalette.inkDark : null,
-                                ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              icons[item.$1],
+                              size: 22,
+                              color: isNext
+                                  ? AthrPalette.goldLight
+                                  : AthrPalette.petroleum,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      item.$1,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: 'Amiri',
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.bold,
+                                        color: isNext ? AthrPalette.inkDark : null,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isNext) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AthrPalette.goldLight
+                                            .withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: const Text(
+                                        'القادمة',
+                                        style: TextStyle(
+                                          color: AthrPalette.goldLight,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
-                              if (isNext)
-                                const Text(
-                                  'الصلاة القادمة',
-                                  style: TextStyle(
-                                    color: AthrPalette.goldLight,
-                                    fontSize: 11,
+                            ),
+                            Text(
+                              _format(item.$2),
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: isNext ? AthrPalette.goldLight : null,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                            if (!isSunrise) ...[
+                              const SizedBox(width: 6),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(20),
+                                onTap: _journal == null
+                                    ? null
+                                    : () async {
+                                        await _journal!.setCompleted(
+                                          _now,
+                                          item.$1,
+                                          !done,
+                                        );
+                                        if (mounted) setState(() {});
+                                      },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(4),
+                                  child: Icon(
+                                    done
+                                        ? Icons.check_circle_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                    size: 22,
+                                    color: done
+                                        ? (isNext
+                                            ? AthrPalette.goldLight
+                                            : AthrPalette.success)
+                                        : (isNext
+                                            ? AthrPalette.inkDark
+                                                .withValues(alpha: 0.7)
+                                            : AthrPalette.inkMutedLight),
                                   ),
                                 ),
+                              ),
                             ],
-                          ),
+                          ],
                         ),
-                        Text(
-                          _format(item.$2),
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: isNext ? AthrPalette.goldLight : null,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        if (!isSunrise) ...[
-                          const SizedBox(width: 10),
-                          IconButton(
-                            tooltip: done ? 'تمت الصلاة' : 'تسجيل صليت',
-                            onPressed: _journal == null
-                                ? null
-                                : () async {
-                                    await _journal!
-                                        .setCompleted(_now, item.$1, !done);
-                                    if (mounted) setState(() {});
-                                  },
-                            icon: Icon(
-                              done
-                                  ? Icons.check_circle_rounded
-                                  : Icons.radio_button_unchecked_rounded,
-                              color: done
-                                  ? (isNext
-                                      ? AthrPalette.goldLight
-                                      : AthrPalette.success)
-                                  : (isNext
-                                      ? AthrPalette.inkDark.withValues(alpha: 0.7)
-                                      : AthrPalette.inkMutedLight),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 6),
-            ],
-
-            const SizedBox(height: 10),
-            Text(
-              'مواقيت فلكية حسب موقعك وتوقيت الهاتف وتعمل دون إنترنت بعد التحديد.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showOffsetsDialog(BuildContext context) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => AnimatedBuilder(
-        animation: settings,
-        builder: (ctx, _) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'تعديل المواقيت بالدقائق (-15 إلى +15)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                    );
+                  },
                 ),
-                const SizedBox(height: 10),
-                for (final p in trackedPrayers)
-                  Row(
-                    children: [
-                      SizedBox(width: 64, child: Text(p)),
-                      Expanded(
-                        child: Slider(
-                          value: settings.prayerOffset(p).toDouble(),
-                          min: -15,
-                          max: 15,
-                          divisions: 30,
-                          label: '${settings.prayerOffset(p)} د',
-                          onChanged: (v) {
-                            settings.setPrayerOffset(p, v.round());
-                            _calculate(_coordinates);
-                          },
-                        ),
-                      ),
-                      SizedBox(
-                        width: 44,
-                        child: Text(
-                          '${settings.prayerOffset(p) >= 0 ? '+' : ''}${settings.prayerOffset(p)}',
-                          textAlign: TextAlign.end,
-                        ),
-                      ),
-                    ],
-                  ),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -828,6 +826,323 @@ class _PrayerPageState extends State<PrayerPage> {
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class PrayerCalculationSettingsPage extends StatefulWidget {
+  const PrayerCalculationSettingsPage({super.key});
+
+  @override
+  State<PrayerCalculationSettingsPage> createState() =>
+      _PrayerCalculationSettingsPageState();
+}
+
+class _PrayerCalculationSettingsPageState
+    extends State<PrayerCalculationSettingsPage> {
+  final settings = AppSettingsController.instance;
+  String? _selectedCity;
+  String? _gpsLabel;
+  CalculationMethod _method = CalculationMethod.egyptian;
+  bool _loadingGps = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!settings.isLoaded) await settings.load(overridePrefs: prefs);
+    if (!mounted) return;
+    setState(() {
+      _selectedCity = prefs.getString('prayer_city');
+      _gpsLabel = prefs.getString('prayer_city_label');
+      _method = PrayerCalculator.methodFromKey(prefs.getString('prayer_method'));
+    });
+  }
+
+  Future<void> _selectCity(String city) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('prayer_city', city);
+    await prefs.remove('prayer_lat');
+    await prefs.remove('prayer_lng');
+    await prefs.remove('prayer_city_label');
+    if (mounted) {
+      setState(() {
+        _selectedCity = city;
+        _gpsLabel = null;
+        _error = null;
+      });
+    }
+    await NotificationScheduler.rescheduleFromCurrentSettings();
+  }
+
+  Future<void> _detectGps() async {
+    if (_loadingGps) return;
+    setState(() {
+      _loadingGps = true;
+      _error = null;
+    });
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw Exception('اسمح بالوصول للموقع من إعدادات الهاتف لحساب المواقيت');
+      }
+      final location = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
+      final resolved = await PlatformBridge.reverseGeocodeCity(
+        location.latitude,
+        location.longitude,
+      );
+      final label = resolved ??
+          '${location.latitude.toStringAsFixed(2)}°، ${location.longitude.toStringAsFixed(2)}°';
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('prayer_city');
+      await prefs.setDouble('prayer_lat', location.latitude);
+      await prefs.setDouble('prayer_lng', location.longitude);
+      await prefs.setString('prayer_city_label', label);
+      if (mounted) {
+        setState(() {
+          _selectedCity = null;
+          _gpsLabel = label;
+        });
+      }
+      await NotificationScheduler.rescheduleFromCurrentSettings();
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _loadingGps = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: settings,
+      builder: (context, _) => Scaffold(
+        appBar: AppBar(title: const Text('إعدادات حساب المواقيت والموقع')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'الموقع الجغرافي',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            key: ValueKey(_selectedCity),
+                            value: cities.containsKey(_selectedCity)
+                                ? _selectedCity
+                                : null,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'اختر المدينة يدويًا',
+                            ),
+                            items: cities.keys
+                                .map(
+                                  (name) => DropdownMenuItem(
+                                    value: name,
+                                    child: Text(name),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) _selectCity(v);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.filled(
+                          tooltip: 'تحديد موقعي بالـ GPS',
+                          onPressed: _detectGps,
+                          icon: _loadingGps
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.my_location_rounded),
+                        ),
+                      ],
+                    ),
+                    if (_gpsLabel != null) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(Icons.gps_fixed_rounded,
+                              size: 16, color: AthrPalette.success),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'الموقع الحالي: $_gpsLabel',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AthrPalette.success,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (_error != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _error!,
+                        style: const TextStyle(
+                          color: AthrPalette.danger,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'طريقة الحساب والمذهب',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<CalculationMethod>(
+                      value: _method,
+                      isExpanded: true,
+                      decoration:
+                          const InputDecoration(labelText: 'طريقة الحساب'),
+                      items: const [
+                        CalculationMethod.egyptian,
+                        CalculationMethod.muslim_world_league,
+                        CalculationMethod.umm_al_qura,
+                        CalculationMethod.karachi,
+                        CalculationMethod.north_america,
+                        CalculationMethod.dubai,
+                        CalculationMethod.qatar,
+                        CalculationMethod.kuwait,
+                      ]
+                          .map(
+                            (m) => DropdownMenuItem(
+                              value: m,
+                              child: Text(PrayerCalculator.methodLabel(m)),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (v) async {
+                        if (v == null) return;
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.setString('prayer_method', v.name);
+                        if (mounted) setState(() => _method = v);
+                        await NotificationScheduler
+                            .rescheduleFromCurrentSettings();
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(
+                          value: 'shafi',
+                          label: Text('العصر: الجمهور'),
+                        ),
+                        ButtonSegment(
+                          value: 'hanafi',
+                          label: Text('العصر: الحنفي'),
+                        ),
+                      ],
+                      selected: {settings.asrMadhab},
+                      onSelectionChanged: (s) async {
+                        await settings.setAsrMadhab(s.first);
+                        await NotificationScheduler
+                            .rescheduleFromCurrentSettings();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'التعديل اليدوي بالدقائق (-15 إلى +15)',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final p in trackedPrayers)
+                      Row(
+                        children: [
+                          SizedBox(width: 64, child: Text(p)),
+                          Expanded(
+                            child: Slider(
+                              value: settings.prayerOffset(p).toDouble(),
+                              min: -15,
+                              max: 15,
+                              divisions: 30,
+                              label: '${settings.prayerOffset(p)} د',
+                              onChanged: (v) async {
+                                await settings.setPrayerOffset(p, v.round());
+                                await NotificationScheduler
+                                    .rescheduleFromCurrentSettings();
+                              },
+                            ),
+                          ),
+                          SizedBox(
+                            width: 44,
+                            child: Text(
+                              '${settings.prayerOffset(p) >= 0 ? '+' : ''}${settings.prayerOffset(p)}',
+                              textAlign: TextAlign.end,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'تُحسب المواقيت محليًا على جهازك بدقة وتُحدَّث التنبيهات تلقائيًا عند حفظ أي تغيير.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
         ),
       ),
     );

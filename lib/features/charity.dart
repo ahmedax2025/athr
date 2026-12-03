@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/services/platform_bridge.dart';
 import '../core/theme/athr_theme.dart';
@@ -14,9 +15,16 @@ class CharityCase {
     required this.targetAmount,
     required this.collectedAmount,
     required this.status,
+    this.stage,
+    this.currency = 'ج.م',
+    this.category = '',
+    this.priority = 0,
     this.mainImageUrl,
     this.extraImageUrls = const [],
     this.externalUrl,
+    this.instapay = '',
+    this.vodafoneCash = '',
+    this.paymentNote = '',
     this.contactLabel,
   });
 
@@ -26,16 +34,32 @@ class CharityCase {
   final double targetAmount;
   final double collectedAmount;
   final String status; // published, active, completed, closed, pending_review
+  final String? stage; // optional sub-stage while keeping status=='published'
+  final String currency;
+  final String category;
+  final int priority;
   final String? mainImageUrl;
   final List<String> extraImageUrls;
   final String? externalUrl;
+  final String instapay;
+  final String vodafoneCash;
+  final String paymentNote;
   final String? contactLabel;
 
-  double get remaining => (targetAmount - collectedAmount).clamp(0, double.infinity);
+  String get effectiveState {
+    if (stage != null && stage!.isNotEmpty) return stage!;
+    if (targetAmount > 0 && collectedAmount >= targetAmount && status == 'published') {
+      return 'completed';
+    }
+    return status;
+  }
+
+  double get remaining =>
+      (targetAmount - collectedAmount).clamp(0, double.infinity);
   double get progress =>
       targetAmount <= 0 ? 0 : (collectedAmount / targetAmount).clamp(0.0, 1.0);
 
-  String get arabicStatus => switch (status) {
+  String get arabicStatus => switch (effectiveState) {
         'published' || 'active' => 'نشطة',
         'completed' => 'مكتملة',
         'closed' => 'مغلقة',
@@ -43,23 +67,35 @@ class CharityCase {
         _ => 'نشطة',
       };
 
+  /// Parses BOTH live production Firestore fields (`details`, `goal`, `collected`,
+  /// `instapay`, `vodafoneCash`, `payment`, `imageUrl`, `images`) AND structured
+  /// v2 fields (`description`, `targetAmount`, `collectedAmount`, `donationUrl`).
   factory CharityCase.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? {};
     final extras = (d['extraImages'] as List? ?? d['images'] as List? ?? [])
         .map((e) => e.toString())
         .where((s) => s.trim().isNotEmpty)
-        .take(3)
+        .take(5)
         .toList();
     return CharityCase(
       id: doc.id,
-      title: d['title'] as String? ?? 'حالة إنسانية',
-      description: d['description'] as String? ?? '',
-      targetAmount: (d['targetAmount'] as num?)?.toDouble() ?? 0,
-      collectedAmount: (d['collectedAmount'] as num?)?.toDouble() ?? 0,
+      title: (d['title'] as String? ?? 'حالة إنسانية').trim(),
+      description:
+          (d['description'] as String? ?? d['details'] as String? ?? '').trim(),
+      targetAmount: ((d['targetAmount'] ?? d['goal']) as num?)?.toDouble() ?? 0,
+      collectedAmount:
+          ((d['collectedAmount'] ?? d['collected']) as num?)?.toDouble() ?? 0,
       status: d['status'] as String? ?? 'published',
+      stage: d['stage'] as String?,
+      currency: (d['currency'] as String? ?? 'ج.م').trim(),
+      category: (d['category'] as String? ?? '').trim(),
+      priority: (d['priority'] as num?)?.toInt() ?? 0,
       mainImageUrl: d['mainImage'] as String? ?? d['imageUrl'] as String?,
       extraImageUrls: extras,
       externalUrl: d['donationUrl'] as String? ?? d['externalUrl'] as String?,
+      instapay: (d['instapay'] as String? ?? '').trim(),
+      vodafoneCash: (d['vodafoneCash'] as String? ?? '').trim(),
+      paymentNote: (d['payment'] as String? ?? '').trim(),
       contactLabel: d['contactLabel'] as String?,
     );
   }
@@ -76,6 +112,7 @@ class _CharityPageState extends State<CharityPage> {
   String _filter = 'active'; // active, completed, closed, all
   String? _initError;
   bool _loading = true;
+  bool _fallbackPublishedOnly = false;
 
   @override
   void initState() {
@@ -92,6 +129,22 @@ class _CharityPageState extends State<CharityPage> {
         _loading = false;
       });
     }
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> _buildStream(KhatmaService service) {
+    if (_fallbackPublishedOnly) {
+      return service.db
+          .collection('cases')
+          .where('status', isEqualTo: 'published')
+          .snapshots();
+    }
+    return service.db
+        .collection('cases')
+        .where(
+          'status',
+          whereIn: const ['published', 'active', 'completed', 'closed'],
+        )
+        .snapshots();
   }
 
   @override
@@ -156,20 +209,23 @@ class _CharityPageState extends State<CharityPage> {
                     ),
                     Expanded(
                       child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                        stream: service.db
-                            .collection('cases')
-                            .where(
-                              'status',
-                              whereIn: const [
-                                'published',
-                                'active',
-                                'completed',
-                                'closed',
-                              ],
-                            )
-                            .snapshots(),
+                        stream: _buildStream(service),
                         builder: (context, snap) {
                           if (snap.hasError) {
+                            final err = snap.error.toString();
+                            if (!_fallbackPublishedOnly &&
+                                err.contains('permission-denied')) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted) {
+                                  setState(
+                                      () => _fallbackPublishedOnly = true);
+                                }
+                              });
+                              return ListView(
+                                padding: const EdgeInsets.all(16),
+                                children: const [AthrSkeletonCard()],
+                              );
+                            }
                             return Center(
                               child: Padding(
                                 padding: const EdgeInsets.all(24),
@@ -194,18 +250,20 @@ class _CharityPageState extends State<CharityPage> {
                           var cases = snap.data!.docs
                               .map(CharityCase.fromDoc)
                               .where((c) => c.status != 'pending_review')
-                              .toList();
+                              .toList()
+                            ..sort((a, b) => b.priority.compareTo(a.priority));
+
                           if (_filter == 'active') {
                             cases = cases
                                 .where(
                                   (c) =>
-                                      c.status == 'published' ||
-                                      c.status == 'active',
+                                      c.effectiveState == 'published' ||
+                                      c.effectiveState == 'active',
                                 )
                                 .toList();
                           } else if (_filter != 'all') {
                             cases = cases
-                                .where((c) => c.status == _filter)
+                                .where((c) => c.effectiveState == _filter)
                                 .toList();
                           }
                           if (cases.isEmpty) {
@@ -304,6 +362,17 @@ class _CharityPageState extends State<CharityPage> {
                       ),
                     ],
                   ),
+                  if (item.category.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      item.category,
+                      style: TextStyle(
+                        color: AthrPalette.goldDark,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Text(
                     item.description,
@@ -324,11 +393,11 @@ class _CharityPageState extends State<CharityPage> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'المجمّع: ${item.collectedAmount.toStringAsFixed(0)} ج.م',
+                        'المجمّع: ${item.collectedAmount.toStringAsFixed(0)} ${item.currency}',
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       Text(
-                        'المتبقي: ${item.remaining.toStringAsFixed(0)} ج.م (${(item.progress * 100).round()}%)',
+                        'المتبقي: ${item.remaining.toStringAsFixed(0)} ${item.currency} (${(item.progress * 100).round()}%)',
                         style: const TextStyle(
                           color: AthrPalette.goldDark,
                           fontWeight: FontWeight.bold,
@@ -367,7 +436,7 @@ class CharityCaseDetailPage extends StatelessWidget {
             tooltip: 'مشاركة الحالة',
             icon: const Icon(Icons.share_outlined),
             onPressed: () => PlatformBridge.shareText(
-              'ساهم في تفريج كربة: ${item.title}\n${item.description}\nالمتبقي: ${item.remaining.toStringAsFixed(0)} ج.م\nعبر تطبيق أثر لا ينقطع',
+              'ساهم في تفريج كربة: ${item.title}\n${item.description}\nالمتبقي: ${item.remaining.toStringAsFixed(0)} ${item.currency}\nعبر تطبيق أثر لا ينقطع',
             ),
           ),
         ],
@@ -416,8 +485,12 @@ class CharityCaseDetailPage extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('المطلوب: ${item.targetAmount.toStringAsFixed(0)} ج.م'),
-                      Text('المجمّع: ${item.collectedAmount.toStringAsFixed(0)} ج.م'),
+                      Text(
+                        'المطلوب: ${item.targetAmount.toStringAsFixed(0)} ${item.currency}',
+                      ),
+                      Text(
+                        'المجمّع: ${item.collectedAmount.toStringAsFixed(0)} ${item.currency}',
+                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -428,7 +501,7 @@ class CharityCaseDetailPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'المتبقي: ${item.remaining.toStringAsFixed(0)} ج.م · الحالة: ${item.arabicStatus}',
+                    'المتبقي: ${item.remaining.toStringAsFixed(0)} ${item.currency} · الحالة: ${item.arabicStatus}',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       color: AthrPalette.goldDark,
@@ -439,15 +512,83 @@ class CharityCaseDetailPage extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Text(item.description, style: const TextStyle(height: 1.7)),
-            const SizedBox(height: 20),
+            if (item.instapay.isNotEmpty ||
+                item.vodafoneCash.isNotEmpty ||
+                item.paymentNote.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              SatinCard(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'وسائل المساهمة المعلنة للحالة',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (item.instapay.isNotEmpty)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.account_balance_outlined,
+                          color: AthrPalette.petroleum,
+                        ),
+                        title: const Text('InstaPay / تحويل بنكي'),
+                        subtitle: Text(item.instapay),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.copy_rounded, size: 19),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: item.instapay));
+                            showAthrSnack(context, 'تم نسخ بيانات InstaPay');
+                          },
+                        ),
+                      ),
+                    if (item.vodafoneCash.isNotEmpty)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.phone_android_rounded,
+                          color: AthrPalette.goldDark,
+                        ),
+                        title: const Text('فودافون كاش / محفظة إلكترونية'),
+                        subtitle: Text(item.vodafoneCash),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.copy_rounded, size: 19),
+                          onPressed: () {
+                            Clipboard.setData(
+                              ClipboardData(text: item.vodafoneCash),
+                            );
+                            showAthrSnack(context, 'تم نسخ رقم المحفظة');
+                          },
+                        ),
+                      ),
+                    if (item.paymentNote.isNotEmpty)
+                      Text(
+                        item.paymentNote,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
             if (item.externalUrl != null && item.externalUrl!.isNotEmpty)
               FilledButton.icon(
                 onPressed: () {
                   final uri = Uri.tryParse(item.externalUrl!);
-                  if (uri != null) launchUrl(uri, mode: LaunchMode.externalApplication);
+                  if (uri != null) {
+                    launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }
                 },
                 icon: const Icon(Icons.open_in_new_rounded),
-                label: Text(item.contactLabel ?? 'التواصل أو التبرع عبر الجهة الموثوقة'),
+                label: Text(
+                  item.contactLabel ?? 'التواصل أو التبرع عبر الجهة الموثوقة',
+                ),
               ),
             const SizedBox(height: 8),
             Text(

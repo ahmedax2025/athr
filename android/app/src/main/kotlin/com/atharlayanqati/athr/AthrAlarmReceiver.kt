@@ -3,14 +3,90 @@ package com.atharlayanqati.athr
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class AthrAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getIntExtra("id", 100)
-        val title = intent.getStringExtra("title") ?: "أثر لا ينقطع"
-        val body = intent.getStringExtra("body") ?: ""
-        val channelId = intent.getStringExtra("channelId") ?: "athr_general"
-        val playSound = intent.getBooleanExtra("playSound", false)
-        AthrNotificationHelper.showNotification(context, id, title, body, channelId, playSound)
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val wl = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "athr:alarmWake")?.apply {
+            setReferenceCounted(false)
+            acquire(8_000L)
+        }
+        try {
+            val id = intent.getIntExtra("id", 100)
+            val title = intent.getStringExtra("title") ?: "أثر لا ينقطع"
+            val body = intent.getStringExtra("body") ?: ""
+            val channelId = intent.getStringExtra("channelId") ?: AthrNotificationHelper.CHANNEL_GENERAL
+            val playSound = intent.getBooleanExtra("playSound", false)
+            val kind = intent.getStringExtra("kind") ?: "general"
+            val prayerName = intent.getStringExtra("prayerName")
+            val audioPath = intent.getStringExtra("audioPath")
+            val muezzinId = intent.getStringExtra("muezzinId")
+            val playMode = intent.getStringExtra("playMode") ?: "full"
+            val dayKey = intent.getStringExtra("dayKey")
+                ?: SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            val nextPrayerMillis = intent.getLongExtra("nextPrayerMillis", -1L)
+            val snoozeCount = intent.getIntExtra("snoozeCount", 0)
+            val isTest = intent.getBooleanExtra("isTest", false)
+
+            when (kind) {
+                "adhan" -> {
+                    if (playSound || isTest) {
+                        val resolvedAudio = AthrNotificationHelper.resolveLocalAudioPath(context, audioPath, muezzinId)
+                        AthrAdhanService.start(
+                            context = context,
+                            notifId = id,
+                            title = title,
+                            body = body,
+                            audioPath = resolvedAudio,
+                            playMode = playMode,
+                            isPreview = isTest
+                        )
+                    } else {
+                        AthrNotificationHelper.showNotification(
+                            context = context,
+                            id = id,
+                            title = title,
+                            body = body,
+                            channelId = channelId,
+                            playSound = false
+                        )
+                    }
+                }
+
+                "followup" -> {
+                    AthrNotificationHelper.showPrayerFollowupNotification(
+                        context = context,
+                        id = id,
+                        title = title,
+                        body = body,
+                        prayerName = prayerName ?: "الصلاة",
+                        dayKey = dayKey,
+                        nextPrayerMillis = nextPrayerMillis,
+                        snoozeCount = snoozeCount,
+                        playSound = playSound
+                    )
+                }
+
+                else -> {
+                    AthrNotificationHelper.showNotification(
+                        context = context,
+                        id = id,
+                        title = title,
+                        body = body,
+                        channelId = channelId,
+                        playSound = playSound
+                    )
+                }
+            }
+        } finally {
+            try {
+                if (wl?.isHeld == true) wl.release()
+            } catch (_: Exception) {
+            }
+        }
     }
 }

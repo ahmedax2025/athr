@@ -121,7 +121,7 @@ class AppSettingsPage extends StatelessWidget {
                     ),
                     ListTile(
                       leading: const Icon(Icons.health_and_safety_outlined),
-                      title: const Text('تشخيص صلاحيات التنبيهات'),
+                      title: const Text('جاهزية التنبيهات والأذان'),
                       trailing: const Icon(Icons.chevron_left_rounded),
                       onTap: () => Navigator.push(
                         context,
@@ -138,6 +138,24 @@ class AppSettingsPage extends StatelessWidget {
                         context,
                         MaterialPageRoute<void>(builder: (_) => const PrayerPage()),
                       ),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.tune_rounded),
+                      title: const Text('إعدادات حساب المواقيت'),
+                      trailing: const Icon(Icons.chevron_left_rounded),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const PrayerCalculationSettingsPage(),
+                        ),
+                      ),
+                    ),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.wifi_rounded),
+                      title: const Text('تحميل الصوتيات على Wi-Fi فقط'),
+                      subtitle: const Text('يحافظ على باقة بيانات الهاتف'),
+                      value: settings.wifiOnlyAudioDownload,
+                      onChanged: settings.setWifiOnlyAudioDownload,
                     ),
                     ListTile(
                       leading: const Icon(Icons.calendar_today_outlined),

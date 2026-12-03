@@ -37,6 +37,13 @@ class ScheduledAlarmSpec {
     required this.body,
     required this.channelId,
     required this.playSound,
+    this.kind = 'general', // adhan, pre_prayer, followup, general
+    this.prayerName,
+    this.audioPath,
+    this.muezzinId,
+    this.playMode = 'full',
+    this.dayKey,
+    this.nextPrayerMillis,
   });
 
   final int id;
@@ -45,6 +52,13 @@ class ScheduledAlarmSpec {
   final String body;
   final String channelId;
   final bool playSound;
+  final String kind;
+  final String? prayerName;
+  final String? audioPath;
+  final String? muezzinId;
+  final String playMode;
+  final String? dayKey;
+  final int? nextPrayerMillis;
 
   Map<String, dynamic> toMap() => {
         'id': id,
@@ -53,11 +67,19 @@ class ScheduledAlarmSpec {
         'body': body,
         'channelId': channelId,
         'playSound': playSound,
+        'kind': kind,
+        if (prayerName != null) 'prayerName': prayerName,
+        if (audioPath != null) 'audioPath': audioPath,
+        if (muezzinId != null) 'muezzinId': muezzinId,
+        'playMode': playMode,
+        if (dayKey != null) 'dayKey': dayKey,
+        if (nextPrayerMillis != null) 'nextPrayerMillis': nextPrayerMillis,
       };
 }
 
 /// Cross-platform safe bridge to native Android capabilities (notifications,
-/// exact alarms, brightness, audio feedback, and file sharing).
+/// exact alarms, background Adhan ForegroundService, interactive prayer
+/// follow-up actions, WorkManager audio sync, geocoding, brightness, and sharing).
 class PlatformBridge {
   PlatformBridge._();
   static const _channel = MethodChannel('com.atharlayanqati.athr/platform');
@@ -136,6 +158,49 @@ class PlatformBridge {
     } catch (_) {}
   }
 
+  static Future<bool> scheduleTestAdhanIn10s({
+    String? audioPath,
+    String? muezzinId,
+    String playMode = 'full',
+  }) async {
+    if (!isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>('scheduleTestAdhanIn10s', {
+            'audioPath': audioPath,
+            'muezzinId': muezzinId,
+            'playMode': playMode,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> previewAdhanAudio({
+    String? audioPath,
+    String? muezzinId,
+    String playMode = 'full',
+  }) async {
+    if (!isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>('previewAdhanAudio', {
+            'audioPath': audioPath,
+            'muezzinId': muezzinId,
+            'playMode': playMode,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> stopAdhanPlayback() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('stopAdhanPlayback');
+    } catch (_) {}
+  }
+
   static Future<bool> sendTestNotification({
     required String title,
     required String body,
@@ -152,6 +217,57 @@ class PlatformBridge {
     } catch (_) {
       return false;
     }
+  }
+
+  static Future<bool> sendTestFollowupNotification({
+    String prayerName = 'الظهر',
+  }) async {
+    if (!isAndroid) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+            'sendTestFollowupNotification',
+            {'prayerName': prayerName},
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> isUnmeteredNetwork() async {
+    if (!isAndroid) return true;
+    try {
+      return await _channel.invokeMethod<bool>('isUnmeteredNetwork') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<String?> reverseGeocodeCity(double lat, double lng) async {
+    if (!isAndroid) return null;
+    try {
+      final res = await _channel.invokeMethod<String>('reverseGeocodeCity', {
+        'lat': lat,
+        'lng': lng,
+      });
+      if (res == null || res.trim().isEmpty) return null;
+      return res.trim();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> scheduleBackgroundAudioSync({
+    required List<Map<String, dynamic>> tasks,
+    required bool wifiOnly,
+  }) async {
+    if (!isAndroid || tasks.isEmpty) return;
+    try {
+      await _channel.invokeMethod<void>('scheduleBackgroundAudioSync', {
+        'tasks': tasks,
+        'wifiOnly': wifiOnly,
+      });
+    } catch (_) {}
   }
 
   static Future<void> playFeedbackTone({String kind = 'click'}) async {

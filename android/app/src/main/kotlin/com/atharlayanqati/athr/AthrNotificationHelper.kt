@@ -12,17 +12,27 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object AthrNotificationHelper {
     private const val PREFS_NAME = "athr_alarms_store"
     private const val KEY_ALARMS = "scheduled_alarms"
+    private const val KEY_SNOOZE_IDS = "scheduled_snooze_ids"
+    const val CHANNEL_ADHAN = "athr_prayer_adhan"
+    const val CHANNEL_ADHAN_PLAYBACK = "athr_adhan_playback"
+    const val CHANNEL_PRE_POST = "athr_prayer_pre_post"
+    const val CHANNEL_WIRD_HISN = "athr_wird_hisn"
+    const val CHANNEL_GENERAL = "athr_general"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channels = listOf(
             NotificationChannel(
-                "athr_prayer_adhan",
+                CHANNEL_ADHAN,
                 "الأذان ومواقيت الصلاة",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
@@ -30,25 +40,35 @@ object AthrNotificationHelper {
                 enableVibration(true)
             },
             NotificationChannel(
-                "athr_prayer_pre_post",
-                "تذكيرات الصلاة وقيام الليل",
-                NotificationManager.IMPORTANCE_DEFAULT
+                CHANNEL_ADHAN_PLAYBACK,
+                "تشغيل الأذان في الخلفية",
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "تنبيهات ما قبل الصلاة وبعدها وقيام الليل"
+                description = "إشعار التحكم وإيقاف صوت الأذان"
+                setSound(null, null)
+                enableVibration(true)
             },
             NotificationChannel(
-                "athr_wird_hisn",
+                CHANNEL_PRE_POST,
+                "تذكيرات الصلاة وقيام الليل",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "تنبيهات ما قبل الصلاة ومتابعة الصلاة وقيام الليل"
+                enableVibration(true)
+            },
+            NotificationChannel(
+                CHANNEL_WIRD_HISN,
                 "الورد اليومي وحصن المسلم",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "تذكير الورد القرآني وأذكار الصباح والمساء"
+                description = "تذكير الورد القرآني وأذكار الصباح والمساء وسورة الكهف"
             },
             NotificationChannel(
-                "athr_general",
+                CHANNEL_GENERAL,
                 "تنبيهات أثر لا ينقطع",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "التنبيهات العامة واختبارات الإشعارات"
+                description = "التنبيهات العامة والختمات"
             }
         )
         channels.forEach { manager.createNotificationChannel(it) }
@@ -81,7 +101,7 @@ object AthrNotificationHelper {
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
             .setPriority(
-                if (channelId == "athr_prayer_adhan") {
+                if (channelId == CHANNEL_ADHAN || channelId == CHANNEL_PRE_POST) {
                     NotificationCompat.PRIORITY_HIGH
                 } else {
                     NotificationCompat.PRIORITY_DEFAULT
@@ -99,6 +119,198 @@ object AthrNotificationHelper {
         }
     }
 
+    fun isPrayerAlreadyDone(context: Context, prayerName: String?, dayKey: String?): Boolean {
+        if (prayerName.isNullOrBlank()) return false
+        val dk = if (dayKey.isNullOrBlank()) {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        } else {
+            dayKey
+        }
+        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        return prefs.getBoolean("flutter.prayer_${dk}_$prayerName", false)
+    }
+
+    fun resolveLocalAudioPath(context: Context, intentPath: String?, muezzinId: String? = null): String? {
+        if (!intentPath.isNullOrBlank()) {
+            val f = File(intentPath)
+            if (f.exists() && f.length() > 4096L) return f.absolutePath
+        }
+        if (muezzinId == "system" || muezzinId == "builtin_system") {
+            return null
+        }
+        return try {
+            val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            val raw = prefs.getString("flutter.adhan_local_paths_v1", null) ?: return null
+            val obj = JSONObject(raw)
+            val preferred = muezzinId?.takeIf { it.isNotBlank() }?.let { obj.optString(it) }
+            if (!preferred.isNullOrBlank() && File(preferred).let { it.exists() && it.length() > 4096L }) {
+                return preferred
+            }
+            if (!muezzinId.isNullOrBlank()) {
+                return null
+            }
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val p = obj.optString(keys.next())
+                if (p.isNotBlank() && File(p).let { it.exists() && it.length() > 4096L }) {
+                    return p
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun showPrayerFollowupNotification(
+        context: Context,
+        id: Int,
+        title: String,
+        body: String,
+        prayerName: String,
+        dayKey: String,
+        nextPrayerMillis: Long,
+        snoozeCount: Int,
+        playSound: Boolean
+    ) {
+        if (isPrayerAlreadyDone(context, prayerName, dayKey)) return
+        ensureChannels(context)
+
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            id,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val doneIntent = Intent(context, AthrActionReceiver::class.java).apply {
+            action = AthrActionReceiver.ACTION_PRAYER_DONE
+            putExtra("notifId", id)
+            putExtra("prayerName", prayerName)
+            putExtra("dayKey", dayKey)
+        }
+        val donePi = PendingIntent.getBroadcast(
+            context,
+            id + 51000,
+            doneIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val snoozeIntent = Intent(context, AthrActionReceiver::class.java).apply {
+            action = AthrActionReceiver.ACTION_PRAYER_SNOOZE
+            putExtra("notifId", id)
+            putExtra("prayerName", prayerName)
+            putExtra("dayKey", dayKey)
+            putExtra("nextPrayerMillis", nextPrayerMillis)
+            putExtra("snoozeCount", snoozeCount)
+        }
+        val snoozePi = PendingIntent.getBroadcast(
+            context,
+            id + 61000,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_PRE_POST)
+            .setSmallIcon(R.drawable.ic_stat_athr)
+            .setColor(0xFF0E4D57.toInt())
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentTitle(title)
+            .setContentText("هل صليت $prayerName ولا لسة؟ اختر من هنا مباشرة")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "هل صليت $prayerName ولا لسة؟\nاختر «صليت الحمدلله» لتسجيل صلاتك دون فتح التطبيق، أو «لا لسة» لنذكّرك بلطف بعد ١٥ دقيقة."
+                )
+            )
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .addAction(0, "صليت الحمدلله", donePi)
+
+        val canSnooze = snoozeCount < 3 &&
+            (nextPrayerMillis <= 0L || (System.currentTimeMillis() + 15L * 60L * 1000L) < (nextPrayerMillis - 60_000L))
+        if (canSnooze) {
+            builder.addAction(0, "لا لسة", snoozePi)
+        }
+
+        if (playSound) {
+            builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+        }
+
+        try {
+            NotificationManagerCompat.from(context).notify(id, builder.build())
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun scheduleFollowupSnooze(
+        context: Context,
+        alarmId: Int,
+        triggerAtMillis: Long,
+        prayerName: String,
+        dayKey: String,
+        nextPrayerMillis: Long,
+        snoozeCount: Int
+    ) {
+        ensureChannels(context)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val snoozeIds = (prefs.getStringSet(KEY_SNOOZE_IDS, emptySet()) ?: emptySet()).toMutableSet()
+        snoozeIds.add(alarmId.toString())
+        prefs.edit().putStringSet(KEY_SNOOZE_IDS, snoozeIds).apply()
+        registerSingleAlarm(
+            context = context,
+            id = alarmId,
+            triggerAtMillis = triggerAtMillis,
+            title = "تذكير لطيف بصلاة $prayerName",
+            body = "تقبّل الله طاعتك — هل صليت $prayerName؟",
+            channelId = CHANNEL_PRE_POST,
+            playSound = true,
+            kind = "followup",
+            prayerName = prayerName,
+            audioPath = null,
+            muezzinId = null,
+            playMode = "full",
+            dayKey = dayKey,
+            nextPrayerMillis = nextPrayerMillis,
+            snoozeCount = snoozeCount,
+            isTest = false
+        )
+    }
+
+    fun scheduleTestAdhanIn10s(
+        context: Context,
+        audioPath: String?,
+        muezzinId: String? = null,
+        playMode: String
+    ): Boolean {
+        ensureChannels(context)
+        val triggerAt = System.currentTimeMillis() + 10_000L
+        val resolved = resolveLocalAudioPath(context, audioPath, muezzinId)
+        registerSingleAlarm(
+            context = context,
+            id = 99810,
+            triggerAtMillis = triggerAt,
+            title = "اختبار الأذان — أثر لا ينقطع",
+            body = "تجربة صوت الأذان في الخلفية — يمكنك الإيقاف في أي وقت",
+            channelId = CHANNEL_ADHAN,
+            playSound = true,
+            kind = "adhan",
+            prayerName = "اختبار",
+            audioPath = resolved,
+            muezzinId = muezzinId,
+            playMode = playMode,
+            dayKey = null,
+            nextPrayerMillis = -1L,
+            snoozeCount = 0,
+            isTest = true
+        )
+        return true
+    }
+
     fun scheduleAlarms(context: Context, alarms: List<Map<String, Any>>): Int {
         ensureChannels(context)
         cancelAllAlarms(context)
@@ -111,10 +323,34 @@ object AthrNotificationHelper {
             if (triggerAt <= now) continue
             val title = item["title"] as? String ?: "أثر لا ينقطع"
             val body = item["body"] as? String ?: ""
-            val channelId = item["channelId"] as? String ?: "athr_general"
+            val channelId = item["channelId"] as? String ?: CHANNEL_GENERAL
             val playSound = item["playSound"] as? Boolean ?: false
+            val kind = item["kind"] as? String ?: "general"
+            val prayerName = item["prayerName"] as? String
+            val audioPath = item["audioPath"] as? String
+            val muezzinId = item["muezzinId"] as? String
+            val playMode = item["playMode"] as? String ?: "full"
+            val dayKey = item["dayKey"] as? String
+            val nextPrayerMillis = (item["nextPrayerMillis"] as? Number)?.toLong() ?: -1L
 
-            registerSingleAlarm(context, id, triggerAt, title, body, channelId, playSound)
+            registerSingleAlarm(
+                context = context,
+                id = id,
+                triggerAtMillis = triggerAt,
+                title = title,
+                body = body,
+                channelId = channelId,
+                playSound = playSound,
+                kind = kind,
+                prayerName = prayerName,
+                audioPath = audioPath,
+                muezzinId = muezzinId,
+                playMode = playMode,
+                dayKey = dayKey,
+                nextPrayerMillis = nextPrayerMillis,
+                snoozeCount = 0,
+                isTest = false
+            )
             array.put(
                 JSONObject().apply {
                     put("id", id)
@@ -123,6 +359,13 @@ object AthrNotificationHelper {
                     put("body", body)
                     put("channelId", channelId)
                     put("playSound", playSound)
+                    put("kind", kind)
+                    if (prayerName != null) put("prayerName", prayerName)
+                    if (audioPath != null) put("audioPath", audioPath)
+                    if (muezzinId != null) put("muezzinId", muezzinId)
+                    put("playMode", playMode)
+                    if (dayKey != null) put("dayKey", dayKey)
+                    if (nextPrayerMillis > 0L) put("nextPrayerMillis", nextPrayerMillis)
                 }
             )
             scheduled++
@@ -151,7 +394,16 @@ object AthrNotificationHelper {
                     title = obj.getString("title"),
                     body = obj.getString("body"),
                     channelId = obj.getString("channelId"),
-                    playSound = obj.optBoolean("playSound", false)
+                    playSound = obj.optBoolean("playSound", false),
+                    kind = obj.optString("kind", "general"),
+                    prayerName = obj.optString("prayerName", "").takeIf { it.isNotEmpty() },
+                    audioPath = obj.optString("audioPath", "").takeIf { it.isNotEmpty() },
+                    muezzinId = obj.optString("muezzinId", "").takeIf { it.isNotEmpty() },
+                    playMode = obj.optString("playMode", "full"),
+                    dayKey = obj.optString("dayKey", "").takeIf { it.isNotEmpty() },
+                    nextPrayerMillis = obj.optLong("nextPrayerMillis", -1L),
+                    snoozeCount = 0,
+                    isTest = false
                 )
             }
         } catch (_: Exception) {
@@ -177,31 +429,39 @@ object AthrNotificationHelper {
 
     fun cancelAllAlarms(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_ALARMS, null)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ALARMS, null)
         if (raw != null) {
             try {
                 val array = JSONArray(raw)
                 for (i in 0 until array.length()) {
                     val id = array.getJSONObject(i).getInt("id")
-                    val pi = PendingIntent.getBroadcast(
-                        context,
-                        id,
-                        Intent(context, AthrAlarmReceiver::class.java),
-                        PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-                    )
-                    if (pi != null) {
-                        alarmManager.cancel(pi)
-                        pi.cancel()
-                    }
+                    cancelAlarmId(context, alarmManager, id)
                 }
             } catch (_: Exception) {
             }
         }
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
+        val snoozeIds = prefs.getStringSet(KEY_SNOOZE_IDS, emptySet()) ?: emptySet()
+        for (rawId in snoozeIds) {
+            rawId.toIntOrNull()?.let { cancelAlarmId(context, alarmManager, it) }
+        }
+        prefs.edit()
             .remove(KEY_ALARMS)
+            .remove(KEY_SNOOZE_IDS)
             .apply()
+    }
+
+    private fun cancelAlarmId(context: Context, alarmManager: AlarmManager, id: Int) {
+        val pi = PendingIntent.getBroadcast(
+            context,
+            id,
+            Intent(context, AthrAlarmReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pi != null) {
+            alarmManager.cancel(pi)
+            pi.cancel()
+        }
     }
 
     private fun registerSingleAlarm(
@@ -211,7 +471,16 @@ object AthrNotificationHelper {
         title: String,
         body: String,
         channelId: String,
-        playSound: Boolean
+        playSound: Boolean,
+        kind: String,
+        prayerName: String?,
+        audioPath: String?,
+        muezzinId: String?,
+        playMode: String,
+        dayKey: String?,
+        nextPrayerMillis: Long,
+        snoozeCount: Int,
+        isTest: Boolean
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, AthrAlarmReceiver::class.java).apply {
@@ -220,6 +489,15 @@ object AthrNotificationHelper {
             putExtra("body", body)
             putExtra("channelId", channelId)
             putExtra("playSound", playSound)
+            putExtra("kind", kind)
+            if (prayerName != null) putExtra("prayerName", prayerName)
+            if (audioPath != null) putExtra("audioPath", audioPath)
+            if (muezzinId != null) putExtra("muezzinId", muezzinId)
+            putExtra("playMode", playMode)
+            if (dayKey != null) putExtra("dayKey", dayKey)
+            putExtra("nextPrayerMillis", nextPrayerMillis)
+            putExtra("snoozeCount", snoozeCount)
+            putExtra("isTest", isTest)
         }
         val pi = PendingIntent.getBroadcast(
             context,
@@ -235,7 +513,17 @@ object AthrNotificationHelper {
         }
 
         try {
-            if (canExact) {
+            if (kind == "adhan" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                // setAlarmClock completely bypasses Doze mode on Android & OEM battery killers
+                val showIntent = PendingIntent.getActivity(
+                    context,
+                    id + 81000,
+                    Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val info = AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent)
+                alarmManager.setAlarmClock(info, pi)
+            } else if (canExact) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
             } else {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)

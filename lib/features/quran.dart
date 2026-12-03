@@ -8,6 +8,26 @@ import '../core/services/platform_bridge.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
 
+class QuranSearchHit {
+  const QuranSearchHit({
+    required this.surah,
+    required this.verse,
+    required this.surahName,
+    required this.text,
+    required this.page,
+    this.matchStart = -1,
+    this.matchEnd = -1,
+  });
+
+  final int surah;
+  final int verse;
+  final String surahName;
+  final String text;
+  final int page;
+  final int matchStart;
+  final int matchEnd;
+}
+
 class QuranCorpus {
   QuranCorpus._();
   static Future<QuranCorpus>? _loading;
@@ -15,6 +35,132 @@ class QuranCorpus {
 
   late final List<Surah> surahs;
   late final List<List<Verse>> verses;
+  final Map<String, String> _normCache = {};
+
+  static final _stripPattern = RegExp(
+    '[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]',
+  );
+
+  /// Normalizes Arabic text for search only without modifying stored scripture.
+  /// Handles Alif Wasla (ٱ), Hamza variants, superscript Alif (ٰ), Ta Marbuta,
+  /// Alif Maksura, and diacritics.
+  static String normalizeForSearch(String input) {
+    final buf = StringBuffer();
+    var lastWasSpace = false;
+    for (final rune in input.trim().runes) {
+      final ch = String.fromCharCode(rune);
+      if (_stripPattern.hasMatch(ch)) continue;
+      final mapped = switch (ch) {
+        '\u0671' || '\u0622' || '\u0623' || '\u0625' => '\u0627',
+        '\u0629' => '\u0647',
+        '\u0649' || '\u0626' => '\u064A',
+        '\u0624' => '\u0648',
+        _ => ch,
+      };
+      if (mapped.trim().isEmpty) {
+        if (!lastWasSpace && buf.isNotEmpty) {
+          buf.write(' ');
+          lastWasSpace = true;
+        }
+      } else {
+        buf.write(mapped);
+        lastWasSpace = false;
+      }
+    }
+    return buf.toString().trim();
+  }
+
+  /// Searches across all 114 surah names and 6,236 Quranic verses offline,
+  /// returning exact character highlight spans on the original Uthmani text.
+  List<QuranSearchHit> searchVerses(String rawQuery, {int maxResults = 120}) {
+    final q = normalizeForSearch(rawQuery);
+    if (q.length < 2) return const [];
+
+    final hits = <QuranSearchHit>[];
+    final seen = <String>{};
+
+    // Match surah names first if user searched a surah title like "الرحمن"
+    for (var i = 0; i < surahs.length; i++) {
+      final s = surahs[i];
+      if (normalizeForSearch(s.name).contains(q) || '${s.number}' == rawQuery.trim()) {
+        final firstVerse = verses[i].first;
+        hits.add(
+          QuranSearchHit(
+            surah: s.number,
+            verse: firstVerse.number,
+            surahName: s.name,
+            text: firstVerse.text,
+            page: qcf.getPageNumber(s.number, firstVerse.number),
+          ),
+        );
+        seen.add('${s.number}:${firstVerse.number}');
+      }
+    }
+
+    for (var sIdx = 0; sIdx < verses.length; sIdx++) {
+      final s = surahs[sIdx];
+      for (final v in verses[sIdx]) {
+        final key = '${s.number}:${v.number}';
+        final norm = _normCache.putIfAbsent(key, () => normalizeForSearch(v.text));
+        final matchPos = norm.indexOf(q);
+        if (matchPos >= 0) {
+          if (seen.contains(key)) continue;
+          seen.add(key);
+          final span = _mapNormalizedSpanToOriginal(v.text, matchPos, q.length);
+          hits.add(
+            QuranSearchHit(
+              surah: s.number,
+              verse: v.number,
+              surahName: s.name,
+              text: v.text,
+              page: qcf.getPageNumber(s.number, v.number),
+              matchStart: span.$1,
+              matchEnd: span.$2,
+            ),
+          );
+          if (hits.length >= maxResults) return hits;
+        }
+      }
+    }
+    return hits;
+  }
+
+  static (int, int) _mapNormalizedSpanToOriginal(
+    String original,
+    int normStart,
+    int normLen,
+  ) {
+    if (normStart < 0 || normLen <= 0) return (-1, -1);
+    final origIndices = <int>[];
+    var lastWasSpace = false;
+    var i = 0;
+    for (final rune in original.runes) {
+      final ch = String.fromCharCode(rune);
+      final nextI = i + ch.length;
+      if (!_stripPattern.hasMatch(ch)) {
+        if (ch.trim().isEmpty) {
+          if (!lastWasSpace && origIndices.isNotEmpty) {
+            origIndices.add(i);
+            lastWasSpace = true;
+          }
+        } else {
+          origIndices.add(i);
+          lastWasSpace = false;
+        }
+      }
+      i = nextI;
+    }
+    if (normStart >= origIndices.length) return (-1, -1);
+    final startIdx = origIndices[normStart];
+    final endNormPos = (normStart + normLen - 1).clamp(0, origIndices.length - 1);
+    var endIdx = origIndices[endNormPos] + 1;
+    // Include trailing tashkeel attached to the final matched character
+    while (endIdx < original.length &&
+        _stripPattern.hasMatch(original[endIdx])) {
+      endIdx++;
+    }
+    return (startIdx, endIdx);
+  }
 
   static Future<QuranCorpus> _read() async {
     final corpus = QuranCorpus._();

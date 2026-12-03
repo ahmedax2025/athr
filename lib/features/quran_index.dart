@@ -23,25 +23,42 @@ class _QuranIndexPageState extends State<QuranIndexPage>
   late final TabController _tabs =
       TabController(length: 4, vsync: this, initialIndex: widget.initialTab);
   final settings = AppSettingsController.instance;
+  final TextEditingController _surahCtrl = TextEditingController();
+  final TextEditingController _verseCtrl = TextEditingController();
   String _surahQuery = '';
   String _verseQuery = '';
-  List<Map<String, dynamic>> _verseHits = [];
+  List<QuranSearchHit> _verseHits = [];
+  QuranCorpus? _corpus;
+
+  @override
+  void initState() {
+    super.initState();
+    QuranCorpus.load().then((c) {
+      if (!mounted) return;
+      setState(() => _corpus = c);
+      if (_verseCtrl.text.trim().isNotEmpty) {
+        _runVerseSearch(_verseCtrl.text);
+      }
+    });
+  }
 
   @override
   void dispose() {
     _tabs.dispose();
+    _surahCtrl.dispose();
+    _verseCtrl.dispose();
     super.dispose();
   }
 
   void _runVerseSearch(String raw) {
-    final normalized = qcf.normalise(raw.trim());
+    final trimmed = raw.trim();
+    final norm = QuranCorpus.normalizeForSearch(trimmed);
     setState(() {
-      _verseQuery = raw.trim();
-      if (normalized.length < 2) {
+      _verseQuery = norm;
+      if (norm.length < 2 || _corpus == null) {
         _verseHits = [];
       } else {
-        final res = qcf.searchWords(normalized);
-        _verseHits = List<Map<String, dynamic>>.from(res['result'] as List);
+        _verseHits = _corpus!.searchVerses(trimmed);
       }
     });
   }
@@ -167,110 +184,106 @@ class _QuranIndexPageState extends State<QuranIndexPage>
   }
 
   Widget _buildSurahTab() {
-    final normalizedQuery = qcf.normalise(_surahQuery);
-    return FutureBuilder<QuranCorpus>(
-      future: QuranCorpus.load(),
-      builder: (context, snapshot) {
-        final surahs = List.generate(114, (index) {
-          final num = index + 1;
-          final name = qcf.getSurahNameArabic(num);
-          final count = snapshot.hasData
-              ? snapshot.data!.surahs[index].count
-              : qcf.getVerseCount(num);
-          final place = qcf.getPlaceOfRevelation(num) == 'Makkah' ? 'مكية' : 'مدنية';
-          final startPage = qcf.getPageNumber(num, 1);
-          return (
-            number: num,
-            name: name,
-            count: count,
-            place: place,
-            page: startPage,
-          );
-        }).where((s) {
-          if (normalizedQuery.isEmpty) return true;
-          return qcf.normalise(s.name).contains(normalizedQuery) ||
-              '${s.number}' == _surahQuery;
-        }).toList();
+    final normalizedQuery = QuranCorpus.normalizeForSearch(_surahQuery);
+    final surahs = List.generate(114, (index) {
+      final num = index + 1;
+      final name = qcf.getSurahNameArabic(num);
+      final count = _corpus != null
+          ? _corpus!.surahs[index].count
+          : qcf.getVerseCount(num);
+      final place = qcf.getPlaceOfRevelation(num) == 'Makkah' ? 'مكية' : 'مدنية';
+      final startPage = qcf.getPageNumber(num, 1);
+      return (
+        number: num,
+        name: name,
+        count: count,
+        place: place,
+        page: startPage,
+      );
+    }).where((s) {
+      if (normalizedQuery.isEmpty) return true;
+      return QuranCorpus.normalizeForSearch(s.name).contains(normalizedQuery) ||
+          '${s.number}' == _surahQuery;
+    }).toList();
 
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-              child: TextField(
-                decoration: const InputDecoration(
-                  hintText: 'ابحث باسم السورة أو رقمها (1 - 114)',
-                  prefixIcon: Icon(Icons.search_rounded),
-                ),
-                onChanged: (v) => setState(() => _surahQuery = v.trim()),
-              ),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+          child: TextField(
+            controller: _surahCtrl,
+            decoration: const InputDecoration(
+              hintText: 'ابحث باسم السورة أو رقمها (1 - 114)',
+              prefixIcon: Icon(Icons.search_rounded),
             ),
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                itemCount: surahs.length,
-                itemBuilder: (context, i) {
-                  final s = surahs[i];
-                  return Card(
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 4,
-                      ),
-                      leading: _SurahOctagonBadge(number: s.number),
-                      title: Text(
-                        'سورة ${s.name}',
-                        style: const TextStyle(
-                          fontFamily: 'Amiri',
-                          fontSize: 21,
-                          fontWeight: FontWeight.bold,
+            onChanged: (v) => setState(() => _surahQuery = v.trim()),
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            itemCount: surahs.length,
+            itemBuilder: (context, i) {
+              final s = surahs[i];
+              return Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: _SurahOctagonBadge(number: s.number),
+                  title: Text(
+                    'سورة ${s.name}',
+                    style: const TextStyle(
+                      fontFamily: 'Amiri',
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AthrPalette.gold.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          s.place,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
-                      subtitle: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AthrPalette.gold.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              s.place,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text('${s.count} آية'),
-                        ],
+                      const SizedBox(width: 8),
+                      Text('${s.count} آية'),
+                    ],
+                  ),
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        'ص ${s.page}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: AthrPalette.goldDark,
+                        ),
                       ),
-                      trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            'ص ${s.page}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: AthrPalette.goldDark,
-                            ),
-                          ),
-                          const Icon(Icons.chevron_left_rounded, size: 18),
-                        ],
-                      ),
-                      onTap: () => _openPage(s.page),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
+                      const Icon(Icons.chevron_left_rounded, size: 18),
+                    ],
+                  ),
+                  onTap: () => _openPage(s.page),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -282,97 +295,256 @@ class _QuranIndexPageState extends State<QuranIndexPage>
           return const Center(child: CircularProgressIndicator());
         }
         final boundaries = jsonDecode(snapshot.data!) as List;
-        return ListView.builder(
-          padding: const EdgeInsets.all(14),
-          itemCount: 30,
-          itemBuilder: (context, i) {
-            final start = boundaries[i] as List;
-            final surahNum = start[0] as int;
-            final verseNum = start[1] as int;
-            final startPage = qcf.getPageNumber(surahNum, verseNum);
-            return Card(
-              child: ListTile(
-                leading: _SurahOctagonBadge(number: i + 1),
-                title: Text(
-                  'الجزء ${i + 1}',
-                  style: const TextStyle(
-                    fontFamily: 'Amiri',
-                    fontSize: 21,
-                    fontWeight: FontWeight.bold,
-                  ),
+        final doneCount = settings.soloJuzCompleted.length;
+
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+              child: SatinCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(
+                  children: [
+                    AnimatedProgressRing(
+                      progress: doneCount / 30.0,
+                      size: 40,
+                      strokeWidth: 4,
+                      child: Text(
+                        '$doneCount',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        doneCount == 30
+                            ? 'الحمد لله، أتممت الأجزاء الثلاثين كاملة'
+                            : 'الأجزاء المكتملة: $doneCount من 30 جزءًا · اختر جزءًا للقراءة المركزة',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                subtitle: Text(
-                  'يبدأ من سورة ${qcf.getSurahNameArabic(surahNum)} · الآية $verseNum',
-                ),
-                trailing: Text(
-                  'ص $startPage',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: AthrPalette.goldDark,
-                  ),
-                ),
-                onTap: () => _openPage(startPage),
               ),
-            );
-          },
+            ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                itemCount: 30,
+                itemBuilder: (context, i) {
+                  final juzNum = i + 1;
+                  final start = boundaries[i] as List;
+                  final surahNum = start[0] as int;
+                  final verseNum = start[1] as int;
+                  final startPage = qcf.getPageNumber(surahNum, verseNum);
+                  final isDone = settings.soloJuzCompleted.contains(juzNum);
+                  final savedPage = settings.soloJuzSavedPage(juzNum);
+
+                  return Card(
+                    child: ListTile(
+                      leading: _SurahOctagonBadge(
+                        number: juzNum,
+                        completed: isDone,
+                      ),
+                      title: Text(
+                        'الجزء ${arabicJuzOrdinals[i]}',
+                        style: const TextStyle(
+                          fontFamily: 'Amiri',
+                          fontSize: 21,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'يبدأ من سورة ${qcf.getSurahNameArabic(surahNum)} · الآية $verseNum'
+                        '${savedPage != null && !isDone ? ' · آخر صفحة: $savedPage' : ''}',
+                      ),
+                      trailing: isDone
+                          ? const Icon(
+                              Icons.verified_rounded,
+                              color: AthrPalette.success,
+                            )
+                          : Text(
+                              'ص $startPage',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: AthrPalette.goldDark,
+                              ),
+                            ),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => SoloJuzReader(juz: juzNum),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         );
       },
     );
   }
 
   Widget _buildSearchTab() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
           child: TextField(
-            decoration: const InputDecoration(
-              hintText: 'اكتب كلمة أو جملة من القرآن الكريم...',
-              prefixIcon: Icon(Icons.manage_search_rounded),
+            controller: _verseCtrl,
+            decoration: InputDecoration(
+              hintText: 'ابحث بكلمة، جزء من آية، أو اسم سورة (مثل: الرحمن)...',
+              prefixIcon: const Icon(Icons.manage_search_rounded),
+              suffixIcon: _verseCtrl.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear_rounded),
+                      onPressed: () {
+                        _verseCtrl.clear();
+                        _runVerseSearch('');
+                      },
+                    )
+                  : null,
             ),
             onChanged: _runVerseSearch,
           ),
         ),
-        Expanded(
-          child: _verseQuery.length < 2
-              ? const Center(
-                  child: Text('اكتب حرفين على الأقل للبحث في الآيات'),
-                )
-              : _verseHits.isEmpty
-                  ? const Center(child: Text('لم يُعثر على نتائج مطابقة'))
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      itemCount: _verseHits.length,
-                      itemBuilder: (context, i) {
-                        final hit = _verseHits[i];
-                        final surah = (hit['suraNumber'] as num).toInt();
-                        final verse = (hit['verseNumber'] as num).toInt();
-                        final page = qcf.getPageNumber(surah, verse);
-                        final text = qcf.getVerse(surah, verse);
-                        return Card(
-                          child: ListTile(
-                            title: Text(
-                              text,
-                              style: const TextStyle(
-                                fontFamily: 'Amiri',
-                                fontSize: 19,
-                                height: 1.7,
-                              ),
-                            ),
-                            subtitle: Text(
-                              'سورة ${qcf.getSurahNameArabic(surah)} · الآية $verse · صفحة $page',
-                              style: const TextStyle(
-                                color: AthrPalette.goldDark,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            onTap: () => _openPage(page),
-                          ),
-                        );
-                      },
+        if (_verseQuery.length >= 2)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                _verseHits.length >= 120
+                    ? 'عرض أول 120 نتيجة مطابقة'
+                    : 'عدد النتائج: ${_verseHits.length}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: isDark
+                          ? AthrPalette.goldLight
+                          : AthrPalette.petroleum,
                     ),
+              ),
+            ),
+          ),
+        Expanded(
+          child: _corpus == null
+              ? const Center(child: CircularProgressIndicator())
+              : _verseQuery.length < 2
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'اكتب حرفين على الأقل للبحث في القرآن الكريم بالكامل دون إنترنت.\nيدعم البحث مع التشكيل وبدونه ومعالجة الهمزات والألف.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    )
+                  : _verseHits.isEmpty
+                      ? const Center(child: Text('لم يُعثر على نتائج مطابقة'))
+                      : ListView.builder(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 4,
+                          ),
+                          itemCount: _verseHits.length,
+                          itemBuilder: (context, i) {
+                            final hit = _verseHits[i];
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: SatinCard(
+                                onTap: () => _openPage(hit.page),
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'سورة ${hit.surahName} · الآية ${hit.verse}',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            color: isDark
+                                                ? AthrPalette.goldLight
+                                                : AthrPalette.petroleum,
+                                            fontSize: 13.5,
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AthrPalette.gold
+                                                .withValues(alpha: 0.16),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          child: Text(
+                                            'صفحة ${hit.page}',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    _highlightedVerseText(context, hit),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
         ),
       ],
+    );
+  }
+
+  Widget _highlightedVerseText(BuildContext context, QuranSearchHit hit) {
+    final baseStyle = TextStyle(
+      fontFamily: 'Amiri',
+      fontSize: 20,
+      height: 1.75,
+      color: Theme.of(context).colorScheme.onSurface,
+    );
+    if (hit.matchStart < 0 ||
+        hit.matchEnd <= hit.matchStart ||
+        hit.matchEnd > hit.text.length) {
+      return Text(hit.text, style: baseStyle);
+    }
+    return Text.rich(
+      TextSpan(
+        style: baseStyle,
+        children: [
+          TextSpan(text: hit.text.substring(0, hit.matchStart)),
+          TextSpan(
+            text: hit.text.substring(hit.matchStart, hit.matchEnd),
+            style: TextStyle(
+              backgroundColor: AthrPalette.gold.withValues(alpha: 0.34),
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? AthrPalette.goldLight
+                  : AthrPalette.petroleumDeep,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          TextSpan(text: hit.text.substring(hit.matchEnd)),
+        ],
+      ),
     );
   }
 
@@ -456,23 +628,29 @@ class _QuranIndexPageState extends State<QuranIndexPage>
 }
 
 class _SurahOctagonBadge extends StatelessWidget {
-  const _SurahOctagonBadge({required this.number});
+  const _SurahOctagonBadge({required this.number, this.completed = false});
   final int number;
+  final bool completed;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
       width: 44,
       height: 44,
       child: CustomPaint(
-        painter: _OctagonStarPainter(),
+        painter: _OctagonStarPainter(completed: completed),
         child: Center(
           child: Text(
             '$number',
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 13,
-              color: AthrPalette.petroleumDeep,
+              color: completed
+                  ? AthrPalette.petroleumDeep
+                  : isDark
+                      ? AthrPalette.goldLight
+                      : AthrPalette.petroleumDeep,
             ),
           ),
         ),
@@ -482,12 +660,17 @@ class _SurahOctagonBadge extends StatelessWidget {
 }
 
 class _OctagonStarPainter extends CustomPainter {
+  const _OctagonStarPainter({this.completed = false});
+  final bool completed;
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final r = math.min(size.width, size.height) * 0.44;
     final fill = Paint()
-      ..color = AthrPalette.gold.withValues(alpha: 0.22)
+      ..color = completed
+          ? AthrPalette.goldLight
+          : AthrPalette.gold.withValues(alpha: 0.22)
       ..style = PaintingStyle.fill;
     final stroke = Paint()
       ..color = AthrPalette.goldDark
@@ -513,5 +696,6 @@ class _OctagonStarPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _OctagonStarPainter oldDelegate) =>
+      oldDelegate.completed != completed;
 }

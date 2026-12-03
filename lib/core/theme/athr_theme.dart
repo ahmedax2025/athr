@@ -18,22 +18,22 @@ class AthrPalette {
   static const sandCardDeep = Color(0xFFE0D2BC);
 
   // Dark Surfaces (Deep Night Petroleum)
-  static const canvasDark = Color(0xFF091A1E);
-  static const surfaceDark = Color(0xFF11292E);
-  static const elevatedDark = Color(0xFF19383E);
-  static const sandDark = Color(0xFF1F4249);
+  static const canvasDark = Color(0xFF081C22);
+  static const surfaceDark = Color(0xFF142F37);
+  static const elevatedDark = Color(0xFF193942);
+  static const sandDark = Color(0xFF1D434D);
 
   // Champagne & Antique Gold Accents
   static const gold = Color(0xFFC8A464);
-  static const goldLight = Color(0xFFE5CA97);
+  static const goldLight = Color(0xFFE5C995);
   static const goldHairline = Color(0xFFD6BE92);
   static const goldDark = Color(0xFF967339);
 
   // Text Ink
   static const inkLight = Color(0xFF162C30);
   static const inkMutedLight = Color(0xFF546669);
-  static const inkDark = Color(0xFFF6EFE2);
-  static const inkMutedDark = Color(0xFFBDC8C8);
+  static const inkDark = Color(0xFFF4EBDD);
+  static const inkMutedDark = Color(0xFFB7C5C2);
 
   // Semantic
   static const success = Color(0xFF2B6F5B);

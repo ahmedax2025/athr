@@ -68,7 +68,7 @@ class _SatinCardState extends State<SatinCard> {
         (widget.darkAccent
             ? AthrPalette.gold.withValues(alpha: 0.72)
             : isDark
-                ? const Color(0xFF34565C)
+                ? AthrPalette.gold.withValues(alpha: 0.26)
                 : AthrPalette.goldHairline);
 
     final reduce = AthrMotion.reduce(
@@ -112,10 +112,10 @@ class _SatinCardState extends State<SatinCard> {
             ),
             child: CustomPaint(
               painter: _SatinSheenPainter(
-                sheenColor: (widget.darkAccent
-                        ? AthrPalette.goldLight
-                        : Colors.white)
-                    .withValues(alpha: widget.darkAccent ? 0.07 : 0.34),
+                sheenColor: darkSurface
+                    ? AthrPalette.goldLight.withValues(alpha: 0.05)
+                    : Colors.white.withValues(alpha: 0.24),
+                subtleMode: darkSurface,
               ),
               child: Padding(
                 padding: widget.padding,
@@ -130,15 +130,33 @@ class _SatinCardState extends State<SatinCard> {
 }
 
 class _SatinSheenPainter extends CustomPainter {
-  const _SatinSheenPainter({required this.sheenColor});
+  const _SatinSheenPainter({
+    required this.sheenColor,
+    this.subtleMode = false,
+  });
   final Color sheenColor;
+  final bool subtleMode;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (subtleMode) {
+      // Soft ambient radial corner shimmer — avoids harsh diagonal grey bands in Dark Mode.
+      final glow = Paint()
+        ..shader = RadialGradient(
+          center: Alignment.topRight,
+          radius: 1.15,
+          colors: [
+            sheenColor,
+            sheenColor.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), glow);
+      return;
+    }
     final paint = Paint()
       ..color = sheenColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 18;
+      ..strokeWidth = 10;
     final path = Path()
       ..moveTo(-size.width * 0.1, size.height * 0.65)
       ..quadraticBezierTo(
@@ -152,7 +170,8 @@ class _SatinSheenPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SatinSheenPainter oldDelegate) =>
-      oldDelegate.sheenColor != sheenColor;
+      oldDelegate.sheenColor != sheenColor ||
+      oldDelegate.subtleMode != subtleMode;
 }
 
 /// Clean architectural mosque silhouette painter used in the Serenity header
@@ -237,25 +256,31 @@ class MosqueSilhouettePainter extends CustomPainter {
 
 /// Top emblem combining a subtle pointed Islamic arch with an open Mushaf.
 class HeaderCrestEmblem extends StatelessWidget {
-  const HeaderCrestEmblem({super.key, this.size = 44});
+  const HeaderCrestEmblem({
+    super.key,
+    this.size = 44,
+    this.color = AthrPalette.goldLight,
+  });
   final double size;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
       size: Size(size, size * 0.82),
-      painter: const _CrestPainter(),
+      painter: _CrestPainter(color: color),
     );
   }
 }
 
 class _CrestPainter extends CustomPainter {
-  const _CrestPainter();
+  const _CrestPainter({this.color = AthrPalette.goldLight});
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     final gold = Paint()
-      ..color = AthrPalette.goldLight
+      ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.8
       ..strokeCap = StrokeCap.round

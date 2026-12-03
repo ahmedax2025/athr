@@ -5,23 +5,29 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Address
+import android.location.Geocoder
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.media.ToneGenerator
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.Locale
 
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
     private val channelName = "com.atharlayanqati.athr/platform"
     private var pendingPermResult: MethodChannel.Result? = null
     private val notifReqCode = 4021
@@ -66,10 +72,39 @@ class MainActivity : FlutterActivity() {
                         AthrNotificationHelper.cancelAllAlarms(this)
                         result.success(null)
                     }
+                    "scheduleTestAdhanIn10s" -> {
+                        val audioPath = call.argument<String>("audioPath")
+                        val muezzinId = call.argument<String>("muezzinId")
+                        val playMode = call.argument<String>("playMode") ?: "full"
+                        val ok = AthrNotificationHelper.scheduleTestAdhanIn10s(this, audioPath, muezzinId, playMode)
+                        result.success(ok)
+                    }
+                    "previewAdhanAudio" -> {
+                        val audioPath = call.argument<String>("audioPath")
+                        val muezzinId = call.argument<String>("muezzinId")
+                        val playMode = call.argument<String>("playMode") ?: "full"
+                        val resolved = AthrNotificationHelper.resolveLocalAudioPath(this, audioPath, muezzinId)
+                        AthrAdhanService.start(
+                            context = this,
+                            notifId = 99811,
+                            title = "معاينة صوت الأذان — أثر لا ينقطع",
+                            body = "جاري تشغيل صوت الأذان المختار",
+                            audioPath = resolved,
+                            playMode = playMode,
+                            isPreview = true
+                        )
+                        result.success(true)
+                    }
+                    "stopAdhanPlayback" -> {
+                        AthrAdhanService.stop(this)
+                        NotificationManagerCompat.from(this).cancel(99810)
+                        NotificationManagerCompat.from(this).cancel(99811)
+                        result.success(null)
+                    }
                     "sendTestNotification" -> {
                         val title = call.argument<String>("title") ?: "أثر لا ينقطع"
                         val body = call.argument<String>("body") ?: ""
-                        val channelId = call.argument<String>("channelId") ?: "athr_general"
+                        val channelId = call.argument<String>("channelId") ?: AthrNotificationHelper.CHANNEL_GENERAL
                         AthrNotificationHelper.showNotification(
                             this,
                             9999,
@@ -79,6 +114,46 @@ class MainActivity : FlutterActivity() {
                             true
                         )
                         result.success(NotificationManagerCompat.from(this).areNotificationsEnabled())
+                    }
+                    "sendTestFollowupNotification" -> {
+                        val prayerName = call.argument<String>("prayerName") ?: "الظهر"
+                        val dk = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                            .format(java.util.Date())
+                        AthrNotificationHelper.ensureChannels(this)
+                        AthrNotificationHelper.showPrayerFollowupNotification(
+                            context = this,
+                            id = 99812,
+                            title = "متابعة صلاة $prayerName",
+                            body = "هل صليت $prayerName ولا لسة؟",
+                            prayerName = prayerName,
+                            dayKey = dk,
+                            nextPrayerMillis = -1L,
+                            snoozeCount = 0,
+                            playSound = true
+                        )
+                        result.success(NotificationManagerCompat.from(this).areNotificationsEnabled())
+                    }
+                    "isUnmeteredNetwork" -> {
+                        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                        result.success(!cm.isActiveNetworkMetered)
+                    }
+                    "reverseGeocodeCity" -> {
+                        val lat = call.argument<Double>("lat")
+                        val lng = call.argument<Double>("lng")
+                        if (lat == null || lng == null) {
+                            result.success(null)
+                        } else {
+                            reverseGeocode(lat, lng, result)
+                        }
+                    }
+                    "scheduleBackgroundAudioSync" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val tasks = call.argument<List<Map<String, Any>>>("tasks") ?: emptyList()
+                        val wifiOnly = call.argument<Boolean>("wifiOnly") ?: false
+                        if (tasks.isNotEmpty()) {
+                            AthrAudioSyncWorker.enqueue(this, tasks, wifiOnly)
+                        }
+                        result.success(null)
                     }
                     "playFeedbackTone" -> {
                         val kind = call.argument<String>("kind") ?: "click"
@@ -116,6 +191,50 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun reverseGeocode(lat: Double, lng: Double, result: MethodChannel.Result) {
+        val mainHandler = Handler(Looper.getMainLooper())
+        if (!Geocoder.isPresent()) {
+            result.success(null)
+            return
+        }
+        val geocoder = Geocoder(this, Locale("ar"))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                geocoder.getFromLocation(lat, lng, 1) { list ->
+                    val name = formatAddressCity(list.firstOrNull())
+                    mainHandler.post { result.success(name) }
+                }
+            } catch (_: Exception) {
+                result.success(null)
+            }
+        } else {
+            Thread {
+                val name = try {
+                    @Suppress("DEPRECATION")
+                    val list = geocoder.getFromLocation(lat, lng, 1)
+                    formatAddressCity(list?.firstOrNull())
+                } catch (_: Exception) {
+                    null
+                }
+                mainHandler.post { result.success(name) }
+            }.start()
+        }
+    }
+
+    private fun formatAddressCity(addr: Address?): String? {
+        if (addr == null) return null
+        val city = addr.locality
+            ?: addr.subAdminArea
+            ?: addr.adminArea
+        val country = addr.countryName
+        return when {
+            !city.isNullOrBlank() && !country.isNullOrBlank() -> "$city، $country"
+            !city.isNullOrBlank() -> city
+            !country.isNullOrBlank() -> country
+            else -> null
+        }
     }
 
     private fun collectDiagnostics(): Map<String, Any> {
@@ -177,8 +296,21 @@ class MainActivity : FlutterActivity() {
     private fun playTone(kind: String) {
         try {
             if (kind == "adhan_preview") {
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                RingtoneManager.getRingtone(this, uri)?.play()
+                val resolved = AthrNotificationHelper.resolveLocalAudioPath(this, null)
+                if (resolved != null) {
+                    AthrAdhanService.start(
+                        context = this,
+                        notifId = 99811,
+                        title = "معاينة صوت الأذان — أثر لا ينقطع",
+                        body = "جاري تشغيل صوت الأذان المختار",
+                        audioPath = resolved,
+                        playMode = "short",
+                        isPreview = true
+                    )
+                } else {
+                    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    RingtoneManager.getRingtone(this, uri)?.play()
+                }
             } else {
                 val tg = ToneGenerator(AudioManager.STREAM_SYSTEM, 35)
                 tg.startTone(ToneGenerator.TONE_PROP_BEEP, 28)

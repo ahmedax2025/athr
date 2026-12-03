@@ -303,13 +303,21 @@ class _KhatmaPageState extends State<KhatmaPage>
 
     final title = TextEditingController();
     final desc = TextEditingController();
-    final dedicated = TextEditingController(text: 'عبدالوكيل عبدالسيد محمد');
-    bool isPublic = true;
-    bool auto = true;
-    bool includeDedication = true;
-    int capacity = 30;
-    DateTime startDate = DateTime.now();
-    DateTime deadline = DateTime.now().add(const Duration(days: 30));
+    final personNameCtrl = TextEditingController();
+    final recipients = <KhatmaDedicationPerson>[
+      const KhatmaDedicationPerson(
+        name: 'عبدالوكيل عبدالسيد محمد',
+        status: 'deceased',
+      ),
+    ];
+    var personStatus = 'deceased';
+    var includeDedication = true;
+    var isPublic = true;
+    var auto = true;
+    var startImmediately = true;
+    var capacity = 30;
+    var startDate = DateTime.now();
+    var deadline = DateTime.now().add(const Duration(days: 30));
 
     final result = await showDialog<bool>(
       context: context,
@@ -319,13 +327,14 @@ class _KhatmaPageState extends State<KhatmaPage>
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TextField(
                   controller: title,
                   maxLength: 60,
                   decoration: const InputDecoration(labelText: 'اسم الختمة'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 TextField(
                   controller: desc,
                   maxLength: 140,
@@ -335,16 +344,82 @@ class _KhatmaPageState extends State<KhatmaPage>
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('إهداء لروح متوفى'),
+                  title: const Text('إهداء ثواب ودعاء لأشخاص'),
+                  subtitle: const Text(
+                    'يمكن الإهداء لشخص أو أكثر (متوفين أو أحياء) أو لوجه الله دون اسم',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
                   value: includeDedication,
                   onChanged: (v) => update(() => includeDedication = v),
                 ),
-                if (includeDedication)
-                  TextField(
-                    controller: dedicated,
-                    maxLength: 60,
-                    decoration: const InputDecoration(labelText: 'اسم المُهدى له'),
+                if (includeDedication) ...[
+                  if (recipients.isNotEmpty)
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (var i = 0; i < recipients.length; i++)
+                          InputChip(
+                            label: Text(
+                              '${recipients[i].name} (${recipients[i].isLiving ? 'حي' : 'متوفى'})',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            onDeleted: () =>
+                                update(() => recipients.removeAt(i)),
+                          ),
+                      ],
+                    ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: personNameCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'إضافة اسم المُهدى له',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton.filledTonal(
+                        tooltip: 'إضافة',
+                        onPressed: () {
+                          final v = personNameCtrl.text.trim();
+                          if (v.length < 2) return;
+                          update(() {
+                            recipients.add(
+                              KhatmaDedicationPerson(
+                                name: v,
+                                status: personStatus,
+                              ),
+                            );
+                            personNameCtrl.clear();
+                          });
+                        },
+                        icon: const Icon(Icons.add_rounded),
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 6),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'deceased', label: Text('متوفى')),
+                      ButtonSegment(value: 'living', label: Text('حيّ يرزق')),
+                    ],
+                    selected: {personStatus},
+                    onSelectionChanged: (s) =>
+                        update(() => personStatus = s.first),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    KhatmaGrammarHelper.formatBanner(recipients),
+                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                          color: AthrPalette.goldDark,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ],
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('ختمة عامة'),
@@ -354,12 +429,28 @@ class _KhatmaPageState extends State<KhatmaPage>
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('توزيع تلقائي عادل للأجزاء'),
+                  subtitle: const Text(
+                    'عند إيقافه يتمكن الأعضاء من التطوع للأجزاء الحرة',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
                   value: auto,
                   onChanged: (v) => update(() => auto = v),
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('بدء الختمة فورًا'),
+                  subtitle: const Text(
+                    'عند التفعيل يُثبّت الإهداء؛ وعند الإيقاف يمكنك تعديل الإهداء قبل إعلان البدء',
+                    style: TextStyle(fontSize: 11.5),
+                  ),
+                  value: startImmediately,
+                  onChanged: (v) => update(() => startImmediately = v),
+                ),
                 DropdownButtonFormField<int>(
                   value: capacity,
-                  decoration: const InputDecoration(labelText: 'الحد الأقصى للمشاركين'),
+                  decoration: const InputDecoration(
+                    labelText: 'الحد الأقصى للمشاركين',
+                  ),
                   items: [2, 3, 5, 6, 10, 15, 30]
                       .map((v) => DropdownMenuItem(value: v, child: Text('$v مشارك')))
                       .toList(),
@@ -423,12 +514,18 @@ class _KhatmaPageState extends State<KhatmaPage>
       ),
     );
 
+    final pendingText = personNameCtrl.text.trim();
+    if (includeDedication && pendingText.length >= 2) {
+      recipients.add(
+        KhatmaDedicationPerson(name: pendingText, status: personStatus),
+      );
+    }
     final titleVal = title.text.trim();
     final descVal = desc.text.trim();
-    final dedVal = includeDedication ? dedicated.text.trim() : '';
+    final dedList = includeDedication ? List<KhatmaDedicationPerson>.from(recipients) : const <KhatmaDedicationPerson>[];
     title.dispose();
     desc.dispose();
-    dedicated.dispose();
+    personNameCtrl.dispose();
 
     if (result != true || !context.mounted) return;
     try {
@@ -436,12 +533,13 @@ class _KhatmaPageState extends State<KhatmaPage>
         title: titleVal,
         name: name,
         description: descVal,
-        dedicatedTo: dedVal,
+        dedications: dedList,
         isPublic: isPublic,
         auto: auto,
         capacity: capacity,
         startDate: startDate,
         deadline: deadline,
+        startImmediately: startImmediately,
       );
       if (context.mounted) {
         Navigator.push(
@@ -559,10 +657,16 @@ class KhatmaDetail extends StatelessWidget {
           final owner = data['creatorId'] == service.uid;
           final joined = (data['memberIds'] as List).contains(service.uid);
           final closed = data['closed'] == true;
+          final started = data['started'] != false;
+          final dedicationLocked = data['dedicationLocked'] == true || started;
           final completed = List<int>.from(data['completedParts'] as List);
           final title = data['title'] as String? ?? 'ختمة';
           final description = data['description'] as String?;
-          final dedicatedTo = data['dedicatedTo'] as String?;
+          final dedications = KhatmaGrammarHelper.parseRecipients(data);
+          final dedicatedTo = dedications.isNotEmpty
+              ? dedications.map((d) => d.name).join(' و ')
+              : (data['dedicatedTo'] as String?);
+          final dedicationBanner = KhatmaGrammarHelper.formatBanner(dedications);
           final deadline = (data['deadline'] as Timestamp?)?.toDate();
           final daysLeft = deadline?.difference(DateTime.now()).inDays;
           final isAllDone = completed.length >= 30;
@@ -570,7 +674,9 @@ class KhatmaDetail extends StatelessWidget {
               ? 'مغلقة'
               : isAllDone
                   ? 'مكتملة'
-                  : 'نشطة';
+                  : !started
+                      ? 'قيد الإعداد قبل البدء'
+                      : 'نشطة';
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -617,7 +723,8 @@ class KhatmaDetail extends StatelessWidget {
                         ),
                       ),
                     ],
-                    if (dedicatedTo != null && dedicatedTo.isNotEmpty) ...[
+                    if (dedications.isNotEmpty ||
+                        (dedicatedTo != null && dedicatedTo.isNotEmpty)) ...[
                       const SizedBox(height: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -631,12 +738,50 @@ class KhatmaDetail extends StatelessWidget {
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          'إهداء لروح: $dedicatedTo',
+                          dedicationBanner,
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: AthrPalette.goldLight,
                             fontSize: 12.5,
                           ),
                         ),
+                      ),
+                    ],
+                    if (owner && !started && !dedicationLocked && !closed) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AthrPalette.goldLight,
+                              side: BorderSide(
+                                color: AthrPalette.goldLight
+                                    .withValues(alpha: 0.6),
+                              ),
+                            ),
+                            onPressed: () => _editDedicationsDialog(
+                              context,
+                              service,
+                              code,
+                              dedications,
+                            ),
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text('تعديل الإهداء قبل البدء'),
+                          ),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AthrPalette.gold,
+                              foregroundColor: AthrPalette.petroleumDeep,
+                            ),
+                            onPressed: () =>
+                                _runAction(context, service.startKhatma(code)),
+                            icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                            label: const Text('بدء الختمة وتثبيت الإهداء'),
+                          ),
+                        ],
                       ),
                     ],
                     const SizedBox(height: 10),
@@ -702,6 +847,7 @@ class KhatmaDetail extends StatelessWidget {
                           builder: (_) => KhatmaCelebrationPage(
                             title: title,
                             dedicatedTo: dedicatedTo,
+                            dedications: dedications,
                           ),
                         ),
                       );
@@ -754,6 +900,94 @@ class KhatmaDetail extends StatelessWidget {
                               : 'طلب الانضمام للختمة',
                         ),
                       ),
+                    );
+                  },
+                ),
+
+              // Pending Part Transfers (Incoming & Outgoing)
+              if (joined && !closed)
+                StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: room
+                      .collection('transfers')
+                      .where('status', isEqualTo: 'pending')
+                      .snapshots(),
+                  builder: (context, trSnap) {
+                    final trDocs = trSnap.data?.docs ?? [];
+                    final relevant = trDocs.where((doc) {
+                      final d = doc.data();
+                      return d['toUid'] == service.uid ||
+                          d['fromUid'] == service.uid;
+                    }).toList();
+                    if (relevant.isEmpty) return const SizedBox.shrink();
+                    return Column(
+                      children: [
+                        for (final doc in relevant)
+                          Builder(
+                            builder: (context) {
+                              final tr = doc.data();
+                              final part = (tr['part'] as num?)?.toInt() ?? 1;
+                              final isIncoming = tr['toUid'] == service.uid;
+                              return Card(
+                                color: AthrPalette.gold.withValues(alpha: 0.14),
+                                child: ListTile(
+                                  leading: Icon(
+                                    isIncoming
+                                        ? Icons.move_to_inbox_rounded
+                                        : Icons.outbox_outlined,
+                                    color: AthrPalette.goldDark,
+                                  ),
+                                  title: Text(
+                                    isIncoming
+                                        ? 'طلب استلام الجزء $part من ${tr['fromName'] ?? 'مشارك'}'
+                                        : 'بانتظار قبول الجزء $part لدى ${tr['toName'] ?? 'مشارك'}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                  trailing: isIncoming
+                                      ? Wrap(
+                                          spacing: 4,
+                                          children: [
+                                            FilledButton(
+                                              onPressed: () => _runAction(
+                                                context,
+                                                service.respondToTransfer(
+                                                  code: code,
+                                                  part: part,
+                                                  accept: true,
+                                                ),
+                                              ),
+                                              child: const Text('قبول'),
+                                            ),
+                                            TextButton(
+                                              onPressed: () => _runAction(
+                                                context,
+                                                service.respondToTransfer(
+                                                  code: code,
+                                                  part: part,
+                                                  accept: false,
+                                                ),
+                                              ),
+                                              child: const Text('رفض'),
+                                            ),
+                                          ],
+                                        )
+                                      : TextButton(
+                                          onPressed: () => _runAction(
+                                            context,
+                                            service.cancelPartTransfer(
+                                              code,
+                                              part,
+                                            ),
+                                          ),
+                                          child: const Text('إلغاء'),
+                                        ),
+                                ),
+                              );
+                            },
+                          ),
+                      ],
                     );
                   },
                 ),
@@ -833,8 +1067,87 @@ class KhatmaDetail extends StatelessWidget {
                                   ? 'مكتمل — تقبّل الله'
                                   : names[assignments['$i']] ?? 'لم يُخصص بعد',
                             ),
-                            trailing: owner && !completed.contains(i) && !closed
-                                ? PopupMenuButton<String>(
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (assignments['$i'] == service.uid &&
+                                    !completed.contains(i) &&
+                                    !closed) ...[
+                                  FilledButton.tonalIcon(
+                                    onPressed: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => JuzReader(
+                                          code: code,
+                                          part: i,
+                                          khatmaTitle: title,
+                                          dedicatedTo: dedicatedTo,
+                                          dedications: dedications,
+                                          onAllCompleted: () {
+                                            AppSettingsController.instance
+                                                .archiveCompletedKhatma(
+                                              CompletedKhatmaRecord(
+                                                code: code,
+                                                title: title,
+                                                dedicatedTo: dedicatedTo,
+                                                completedAt: DateTime.now(),
+                                                totalParts: 30,
+                                              ),
+                                            );
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute<void>(
+                                                builder: (_) =>
+                                                    KhatmaCelebrationPage(
+                                                  title: title,
+                                                  dedicatedTo: dedicatedTo,
+                                                  dedications: dedications,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.menu_book_rounded,
+                                      size: 16,
+                                    ),
+                                    label: const Text('اقرأ'),
+                                  ),
+                                  if (members.length > 1)
+                                    IconButton(
+                                      tooltip: 'تحويل الجزء لمشارك آخر',
+                                      icon: const Icon(
+                                        Icons.swap_horiz_rounded,
+                                        size: 20,
+                                      ),
+                                      onPressed: () => _askTransferTarget(
+                                        context: context,
+                                        service: service,
+                                        code: code,
+                                        part: i,
+                                        members: members,
+                                        names: names,
+                                      ),
+                                    ),
+                                ] else if (assignments['$i'] == null &&
+                                    joined &&
+                                    !completed.contains(i) &&
+                                    !closed)
+                                  OutlinedButton.icon(
+                                    onPressed: () => _runAction(
+                                      context,
+                                      service.volunteerForPart(code, i),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.volunteer_activism_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text('تطوّع'),
+                                  ),
+                                if (owner && !completed.contains(i) && !closed)
+                                  PopupMenuButton<String>(
                                     tooltip: 'تخصيص أو نقل الجزء',
                                     icon: const Icon(Icons.manage_accounts),
                                     itemBuilder: (_) => members
@@ -852,49 +1165,9 @@ class KhatmaDetail extends StatelessWidget {
                                           ? service.reassign(code, i, uid)
                                           : service.assign(code, uid, i),
                                     ),
-                                  )
-                                : assignments['$i'] == service.uid &&
-                                        !completed.contains(i) &&
-                                        !closed
-                                    ? FilledButton.tonalIcon(
-                                        onPressed: () => Navigator.push(
-                                          context,
-                                          MaterialPageRoute<void>(
-                                            builder: (_) => JuzReader(
-                                              code: code,
-                                              part: i,
-                                              khatmaTitle: title,
-                                              dedicatedTo: dedicatedTo,
-                                              onAllCompleted: () {
-                                                AppSettingsController.instance
-                                                    .archiveCompletedKhatma(
-                                                  CompletedKhatmaRecord(
-                                                    code: code,
-                                                    title: title,
-                                                    dedicatedTo: dedicatedTo,
-                                                    completedAt: DateTime.now(),
-                                                    totalParts: 30,
-                                                  ),
-                                                );
-                                                Navigator.push(
-                                                  context,
-                                                  MaterialPageRoute<void>(
-                                                    builder: (_) =>
-                                                        KhatmaCelebrationPage(
-                                                      title: title,
-                                                      dedicatedTo: dedicatedTo,
-                                                    ),
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                          ),
-                                        ),
-                                        icon: const Icon(Icons.menu_book_rounded,
-                                            size: 16),
-                                        label: const Text('اقرأ'),
-                                      )
-                                    : null,
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                       if (owner && !closed) ...[
@@ -1136,9 +1409,185 @@ class KhatmaDetail extends StatelessWidget {
                     label: const Text('حذف الختمة المغلقة نهائيًا'),
                   ),
                 ),
+
+              // Live Activity Feed
+              if (joined || data['privacy'] == 'public') ...[
+                const SizedBox(height: 18),
+                const Text(
+                  'سجل نشاط الختمة',
+                  style: TextStyle(
+                    fontFamily: 'Amiri',
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: room
+                      .collection('activity')
+                      .orderBy('createdAt', descending: true)
+                      .limit(10)
+                      .snapshots(),
+                  builder: (context, actSnap) {
+                    final docs = actSnap.data?.docs ?? [];
+                    if (docs.isEmpty) {
+                      return const Card(
+                        child: ListTile(
+                          leading: Icon(Icons.history_rounded),
+                          title: Text('سيظهر هنا سجل الإنجازات والتحويلات'),
+                        ),
+                      );
+                    }
+                    return Card(
+                      child: Column(
+                        children: [
+                          for (final d in docs)
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(
+                                Icons.check_circle_outline_rounded,
+                                size: 18,
+                                color: AthrPalette.goldDark,
+                              ),
+                              title: Text(d.data()['text'] as String? ?? ''),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
             ],
           );
         },
+      ),
+    );
+  }
+
+  Future<void> _editDedicationsDialog(
+    BuildContext context,
+    KhatmaService service,
+    String code,
+    List<KhatmaDedicationPerson> current,
+  ) async {
+    final list = List<KhatmaDedicationPerson>.from(current);
+    final ctrl = TextEditingController();
+    var status = 'deceased';
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: const Text('تعديل إهداء الختمة قبل البدء'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (list.isNotEmpty)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (var i = 0; i < list.length; i++)
+                        InputChip(
+                          label: Text(
+                            '${list[i].name} (${list[i].isLiving ? 'حي' : 'متوفى'})',
+                          ),
+                          onDeleted: () => update(() => list.removeAt(i)),
+                        ),
+                    ],
+                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: ctrl,
+                        decoration:
+                            const InputDecoration(labelText: 'اسم جديد'),
+                      ),
+                    ),
+                    IconButton.filledTonal(
+                      onPressed: () {
+                        if (ctrl.text.trim().length < 2) return;
+                        update(() {
+                          list.add(
+                            KhatmaDedicationPerson(
+                              name: ctrl.text.trim(),
+                              status: status,
+                            ),
+                          );
+                          ctrl.clear();
+                        });
+                      },
+                      icon: const Icon(Icons.add_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'deceased', label: Text('متوفى')),
+                    ButtonSegment(value: 'living', label: Text('حيّ يرزق')),
+                  ],
+                  selected: {status},
+                  onSelectionChanged: (s) => update(() => status = s.first),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    ctrl.dispose();
+    if (save == true && context.mounted) {
+      await _runAction(context, service.updateDedicationsBeforeStart(code, list));
+    }
+  }
+
+  Future<void> _askTransferTarget({
+    required BuildContext context,
+    required KhatmaService service,
+    required String code,
+    required int part,
+    required List<QueryDocumentSnapshot<Map<String, dynamic>>> members,
+    required Map<String, String> names,
+  }) async {
+    final others = members.where((m) => m.id != service.uid).toList();
+    if (others.isEmpty) return;
+    final myName = names[service.uid] ?? 'مشارك';
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('تحويل الجزء $part إلى مشارك'),
+        children: [
+          for (final m in others)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, m.id),
+              child: Text(names[m.id] ?? m.id),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || !context.mounted) return;
+    await _runAction(
+      context,
+      service.requestPartTransfer(
+        code: code,
+        part: part,
+        toUid: picked,
+        toName: names[picked] ?? 'مشارك',
+        fromName: myName,
       ),
     );
   }
@@ -1163,10 +1612,12 @@ class KhatmaCelebrationPage extends StatefulWidget {
     super.key,
     required this.title,
     this.dedicatedTo,
+    this.dedications = const [],
   });
 
   final String title;
   final String? dedicatedTo;
+  final List<KhatmaDedicationPerson> dedications;
 
   @override
   State<KhatmaCelebrationPage> createState() => _KhatmaCelebrationPageState();
@@ -1237,15 +1688,19 @@ class _KhatmaCelebrationPageState extends State<KhatmaCelebrationPage> {
                         fontSize: 22,
                       ),
                     ),
-                    if (widget.dedicatedTo != null &&
-                        widget.dedicatedTo!.isNotEmpty) ...[
+                    if (widget.dedications.isNotEmpty ||
+                        (widget.dedicatedTo != null &&
+                            widget.dedicatedTo!.isNotEmpty)) ...[
                       const SizedBox(height: 10),
                       Text(
-                        'اللهم اجعل ثواب هذه الختمة في ميزان حسنات ${widget.dedicatedTo} واغفر له وارحمه',
+                        widget.dedications.isNotEmpty
+                            ? KhatmaGrammarHelper.buildDua(widget.dedications)
+                            : 'اللهم اجعل ثواب هذه الختمة في ميزان حسنات ${widget.dedicatedTo} واغفر له وارحمه',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: AthrPalette.goldLight,
                           fontSize: 13.5,
+                          height: 1.6,
                         ),
                       ),
                     ],

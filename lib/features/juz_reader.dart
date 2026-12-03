@@ -41,6 +41,7 @@ class JuzReader extends StatefulWidget {
     required this.part,
     this.khatmaTitle = '',
     this.dedicatedTo,
+    this.dedications = const [],
     this.onAllCompleted,
   });
 
@@ -48,6 +49,7 @@ class JuzReader extends StatefulWidget {
   final int part;
   final String khatmaTitle;
   final String? dedicatedTo;
+  final List<KhatmaDedicationPerson> dedications;
   final VoidCallback? onAllCompleted;
 
   @override
@@ -56,6 +58,7 @@ class JuzReader extends StatefulWidget {
 
 class _JuzReaderState extends State<JuzReader> {
   final settings = AppSettingsController.instance;
+  final MushafZoomController _zoomCtrl = MushafZoomController();
   late final Future<_JuzBounds> _boundsFuture = _loadBounds();
   PageController? _pageController;
   int _currentMushafPage = 1;
@@ -63,6 +66,7 @@ class _JuzReaderState extends State<JuzReader> {
   bool _useTextMode = false;
   bool _submitting = false;
   bool _isZoomed = false;
+  bool _fullscreen = false;
   static const _versesPerPage = 12;
 
   String get _mushafPosKey => 'khatma_${widget.code}_${widget.part}_mushaf_page';
@@ -124,6 +128,7 @@ class _JuzReaderState extends State<JuzReader> {
 
   @override
   void dispose() {
+    _zoomCtrl.dispose();
     _pageController?.dispose();
     super.dispose();
   }
@@ -139,16 +144,27 @@ class _JuzReaderState extends State<JuzReader> {
     if (mounted) setState(() => _textPage = next);
   }
 
+  List<KhatmaDedicationPerson> get _effectiveDedications {
+    if (widget.dedications.isNotEmpty) return widget.dedications;
+    final legacy = (widget.dedicatedTo ?? '').trim();
+    if (legacy.isNotEmpty) {
+      return [KhatmaDedicationPerson(name: legacy, status: 'deceased')];
+    }
+    return const [];
+  }
+
   Future<void> _finish(BuildContext context) async {
     if (_submitting) return;
+    final recipients = _effectiveDedications;
+    final dua = KhatmaGrammarHelper.buildDua(recipients);
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('إتمام الجزء ${widget.part}'),
-        content: Text(
-          widget.dedicatedTo != null && widget.dedicatedTo!.isNotEmpty
-              ? 'تأكد من إتمام قراءة الجزء ${widget.part} كاملًا.\nاللهم اجعل ثوابها في ميزان حسنات ${widget.dedicatedTo} واغفر له وارحمه.'
-              : 'تأكد من إتمام قراءة الجزء ${widget.part} كاملًا.\nاللهم تقبّل منا واغفر لوالدنا وارحمه.',
+        content: SingleChildScrollView(
+          child: Text(
+            'تأكد من إتمام قراءة الجزء ${widget.part} كاملًا.\n\n$dua',
+          ),
         ),
         actions: [
           TextButton(
@@ -169,8 +185,17 @@ class _JuzReaderState extends State<JuzReader> {
       final allDone = await KhatmaService.instance!
           .complete(widget.code, widget.part);
       if (mounted) {
-        navigator.pop();
-        if (allDone) widget.onAllCompleted?.call();
+        await navigator.pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => JuzCompletionCelebrationPage(
+              part: widget.part,
+              khatmaTitle: widget.khatmaTitle,
+              recipients: recipients,
+              allDone: allDone,
+              onAllCompleted: widget.onAllCompleted,
+            ),
+          ),
+        );
       }
     } catch (e) {
       if (context.mounted) {
@@ -264,44 +289,69 @@ class _JuzReaderState extends State<JuzReader> {
                   ),
                 ),
                 Expanded(
-                  child: _useTextMode
-                      ? _buildTextReader(b, inkColor)
-                      : _pageController == null
-                          ? const Center(child: CircularProgressIndicator())
-                          : Directionality(
-                              textDirection: TextDirection.rtl,
-                              child: PageView.builder(
-                                controller: _pageController,
-                                physics: _isZoomed
-                                    ? const NeverScrollableScrollPhysics()
-                                    : const PageScrollPhysics(),
-                                itemCount: totalPages,
-                                onPageChanged: (idx) {
-                                  final page = b.startPage + idx;
-                                  setState(() => _currentMushafPage = page);
-                                  _saveMushafPage(page);
-                                },
-                                itemBuilder: (context, idx) => MushafPageCanvas(
-                                  pageNumber: b.startPage + idx,
-                                  paperColor: paperColor,
-                                  inkColor: inkColor,
-                                  verseNumberColor: isNight
-                                      ? AthrPalette.goldLight
-                                      : AthrPalette.goldDark,
-                                  fontScale: settings.mushafScale,
-                                  allowedSurahStart: b.startSurah,
-                                  allowedVerseStart: b.startVerse,
-                                  allowedSurahEnd: b.endSurah,
-                                  allowedVerseEnd: b.endVerse,
-                                  onTapPage: () {},
-                                  onZoomChanged: (z) {
-                                    if (z != _isZoomed && mounted) {
-                                      setState(() => _isZoomed = z);
-                                    }
-                                  },
+                  child: Stack(
+                    children: [
+                      _useTextMode
+                          ? _buildTextReader(b, inkColor)
+                          : _pageController == null
+                              ? const Center(child: CircularProgressIndicator())
+                              : Directionality(
+                                  textDirection: TextDirection.rtl,
+                                  child: PageView.builder(
+                                    controller: _pageController,
+                                    physics: _isZoomed
+                                        ? const NeverScrollableScrollPhysics()
+                                        : const PageScrollPhysics(),
+                                    itemCount: totalPages,
+                                    onPageChanged: (idx) {
+                                      final page = b.startPage + idx;
+                                      setState(() => _currentMushafPage = page);
+                                      _saveMushafPage(page);
+                                    },
+                                    itemBuilder: (context, idx) =>
+                                        MushafPageCanvas(
+                                      pageNumber: b.startPage + idx,
+                                      paperColor: paperColor,
+                                      inkColor: inkColor,
+                                      verseNumberColor: isNight
+                                          ? AthrPalette.goldLight
+                                          : AthrPalette.goldDark,
+                                      fontScale: settings.mushafScale,
+                                      zoomController: _zoomCtrl,
+                                      allowedSurahStart: b.startSurah,
+                                      allowedVerseStart: b.startVerse,
+                                      allowedSurahEnd: b.endSurah,
+                                      allowedVerseEnd: b.endVerse,
+                                      onTapPage: () => setState(
+                                        () => _fullscreen = !_fullscreen,
+                                      ),
+                                      onZoomChanged: (z) {
+                                        if (z != _isZoomed && mounted) {
+                                          setState(() => _isZoomed = z);
+                                        }
+                                      },
+                                    ),
+                                  ),
                                 ),
+                      if (!_useTextMode)
+                        Positioned(
+                          bottom: 10,
+                          left: 0,
+                          right: 0,
+                          child: Center(
+                            child: MushafZoomFloatingBar(
+                              zoomController: _zoomCtrl,
+                              visible: _isZoomed || _fullscreen,
+                              fullscreen: _fullscreen,
+                              onInteraction: () {},
+                              onToggleFullscreen: () => setState(
+                                () => _fullscreen = !_fullscreen,
                               ),
                             ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
                 Container(
                   padding:
@@ -375,6 +425,157 @@ class _JuzReaderState extends State<JuzReader> {
             ),
           ),
       ],
+    );
+  }
+}
+
+class JuzCompletionCelebrationPage extends StatelessWidget {
+  const JuzCompletionCelebrationPage({
+    super.key,
+    required this.part,
+    required this.khatmaTitle,
+    required this.recipients,
+    required this.allDone,
+    this.onAllCompleted,
+  });
+
+  final int part;
+  final String khatmaTitle;
+  final List<KhatmaDedicationPerson> recipients;
+  final bool allDone;
+  final VoidCallback? onAllCompleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final banner = KhatmaGrammarHelper.formatBanner(recipients);
+    final dua = KhatmaGrammarHelper.buildDua(recipients);
+
+    return Scaffold(
+      appBar: AppBar(title: Text('إتمام الجزء $part')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            SatinCard(
+              darkAccent: true,
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                children: [
+                  const Icon(
+                    Icons.workspace_premium_rounded,
+                    color: AthrPalette.goldLight,
+                    size: 56,
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'هنيئًا لك هذا الأجر',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AthrPalette.goldLight,
+                      fontFamily: 'Amiri',
+                      fontSize: 30,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'أتممت بفضل الله قراءة الجزء $part'
+                    '${khatmaTitle.isNotEmpty ? ' من ختمة «$khatmaTitle»' : ''}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: AthrPalette.inkDark,
+                      fontSize: 15,
+                    ),
+                  ),
+                  if (recipients.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: AthrPalette.goldLight.withValues(alpha: 0.45),
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        banner,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: AthrPalette.goldLight,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            SatinCard(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'الدعاء المأثور',
+                    style: TextStyle(
+                      fontFamily: 'Amiri',
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    dua,
+                    style: const TextStyle(
+                      fontFamily: 'Amiri',
+                      fontSize: 19,
+                      height: 1.85,
+                    ),
+                  ),
+                  const Divider(height: 22),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.info_outline_rounded, size: 19),
+                    title: const Text(
+                      'فائدة علمية مختصرة',
+                      style: TextStyle(fontSize: 13.5),
+                    ),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          KhatmaGrammarHelper.scholarlyNote,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            if (allDone)
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  onAllCompleted?.call();
+                },
+                icon: const Icon(Icons.celebration_rounded),
+                label: const Text('انتقل إلى احتفال إتمام الختمة الكاملة'),
+              )
+            else
+              FilledButton.icon(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.check_circle_outline_rounded),
+                label: const Text('العودة إلى الختمة الجماعية'),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

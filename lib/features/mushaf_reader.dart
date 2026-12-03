@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,9 +10,231 @@ import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
 import 'daily_wird.dart';
 import 'quran.dart';
+import 'quran_audio.dart';
 import 'quran_index.dart';
 
-/// Entry hub for Quran tools (Mushaf, Index, Daily Wird, Bookmarks, Text Mode).
+const arabicJuzOrdinals = <String>[
+  'الأول',
+  'الثاني',
+  'الثالث',
+  'الرابع',
+  'الخامس',
+  'السادس',
+  'السابع',
+  'الثامن',
+  'التاسع',
+  'العاشر',
+  'الحادي عشر',
+  'الثاني عشر',
+  'الثالث عشر',
+  'الرابع عشر',
+  'الخامس عشر',
+  'السادس عشر',
+  'السابع عشر',
+  'الثامن عشر',
+  'التاسع عشر',
+  'العشرون',
+  'الحادي والعشرون',
+  'الثاني والعشرون',
+  'الثالث والعشرون',
+  'الرابع والعشرون',
+  'الخامس والعشرون',
+  'السادس والعشرون',
+  'السابع والعشرون',
+  'الثامن والعشرون',
+  'التاسع والعشرون',
+  'الثلاثون',
+];
+
+/// Coordinates pinch/double-tap/floating-bar zoom state (100% - 400%) across
+/// continuous Mushaf, Solo Juz Reader, and Group Khatma Juz Reader.
+class MushafZoomController extends ChangeNotifier {
+  double _scale = 1.0;
+  double get scale => _scale;
+  int get percent => (_scale * 100).round();
+  bool get isZoomed => _scale > 1.04;
+
+  void Function(double targetScale)? _applyScaleCallback;
+
+  void bindCanvas(void Function(double targetScale) applyScale) {
+    _applyScaleCallback = applyScale;
+  }
+
+  void unbindCanvas(void Function(double targetScale) applyScale) {
+    if (_applyScaleCallback == applyScale) {
+      _applyScaleCallback = null;
+    }
+  }
+
+  void reportScale(double scale) {
+    final clamped = scale.clamp(1.0, 4.0);
+    if ((clamped - _scale).abs() > 0.01) {
+      _scale = clamped;
+      notifyListeners();
+    }
+  }
+
+  void zoomIn() {
+    final next = (_scale + 0.35).clamp(1.0, 4.0);
+    _applyScaleCallback?.call(next);
+  }
+
+  void zoomOut() {
+    final next = (_scale - 0.35).clamp(1.0, 4.0);
+    _applyScaleCallback?.call(next);
+  }
+
+  void reset() {
+    _applyScaleCallback?.call(1.0);
+  }
+}
+
+/// Compact auto-hiding floating zoom pill matching Deep Petroleum + Champagne Gold.
+class MushafZoomFloatingBar extends StatelessWidget {
+  const MushafZoomFloatingBar({
+    super.key,
+    required this.zoomController,
+    required this.visible,
+    required this.fullscreen,
+    required this.onToggleFullscreen,
+    required this.onInteraction,
+  });
+
+  final MushafZoomController zoomController;
+  final bool visible;
+  final bool fullscreen;
+  final VoidCallback onToggleFullscreen;
+  final VoidCallback onInteraction;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = AppSettingsController.instance;
+    return AnimatedBuilder(
+      animation: Listenable.merge([zoomController, settings]),
+      builder: (context, _) {
+        final duration = AthrMotion.duration(
+          context,
+          AthrDurations.fast,
+          userOverride: settings.reduceMotion,
+        );
+        return IgnorePointer(
+          ignoring: !visible,
+          child: AnimatedOpacity(
+            opacity: visible ? 1.0 : 0.0,
+            duration: duration,
+            child: Material(
+              color: AthrPalette.petroleumDeep.withValues(alpha: 0.94),
+              elevation: 8,
+              borderRadius: BorderRadius.circular(AthrRadius.pill),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AthrRadius.pill),
+                  border: Border.all(
+                    color: AthrPalette.goldLight.withValues(alpha: 0.55),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _pillIconBtn(
+                      tooltip: 'تكبير',
+                      icon: Icons.add_rounded,
+                      onPressed: zoomController.scale < 3.98
+                          ? () {
+                              onInteraction();
+                              zoomController.zoomIn();
+                            }
+                          : null,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        '${zoomController.percent}%',
+                        style: const TextStyle(
+                          color: AthrPalette.goldLight,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.bold,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    _pillIconBtn(
+                      tooltip: 'تصغير',
+                      icon: Icons.remove_rounded,
+                      onPressed: zoomController.scale > 1.02
+                          ? () {
+                              onInteraction();
+                              zoomController.zoomOut();
+                            }
+                          : null,
+                    ),
+                    if (zoomController.isZoomed)
+                      _pillIconBtn(
+                        tooltip: 'الحجم الطبيعي',
+                        icon: Icons.fit_screen_rounded,
+                        onPressed: () {
+                          onInteraction();
+                          zoomController.reset();
+                        },
+                      ),
+                    _pillIconBtn(
+                      tooltip: settings.mushafKeepZoom
+                          ? 'إلغاء تثبيت نسبة التكبير'
+                          : 'الاحتفاظ بالتكبير عند التقليب',
+                      icon: settings.mushafKeepZoom
+                          ? Icons.push_pin_rounded
+                          : Icons.push_pin_outlined,
+                      active: settings.mushafKeepZoom,
+                      onPressed: () {
+                        onInteraction();
+                        settings.setMushafKeepZoom(!settings.mushafKeepZoom);
+                      },
+                    ),
+                    _pillIconBtn(
+                      tooltip: fullscreen ? 'إظهار الأشرطة' : 'ملء الشاشة',
+                      icon: fullscreen
+                          ? Icons.fullscreen_exit_rounded
+                          : Icons.fullscreen_rounded,
+                      onPressed: () {
+                        onInteraction();
+                        onToggleFullscreen();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _pillIconBtn({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onPressed,
+    bool active = false,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      iconSize: 18,
+      color: active
+          ? AthrPalette.gold
+          : onPressed == null
+              ? AthrPalette.inkDark.withValues(alpha: 0.35)
+              : AthrPalette.goldLight,
+      icon: Icon(icon),
+      onPressed: onPressed,
+    );
+  }
+}
+
+/// Entry hub for Quran tools (Mushaf, Index, Audio, Daily Wird, Bookmarks, Text Mode).
 class MushafEntryPage extends StatelessWidget {
   const MushafEntryPage({super.key});
 
@@ -76,7 +300,9 @@ class MushafEntryPage extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
+                const MushafMiniAudioBar(),
+                const SizedBox(height: 10),
                 GridView.count(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -131,6 +357,17 @@ class MushafEntryPage extends StatelessWidget {
                     ),
                     _hubTile(
                       context,
+                      'الاستماع والتلاوات',
+                      Icons.headphones_rounded,
+                      () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => QuranAudioPage(initialSurah: null),
+                        ),
+                      ),
+                    ),
+                    _hubTile(
+                      context,
                       'وردك اليوم',
                       Icons.track_changes_rounded,
                       () => Navigator.push(
@@ -140,20 +377,31 @@ class MushafEntryPage extends StatelessWidget {
                         ),
                       ),
                     ),
-                    _hubTile(
-                      context,
-                      'النص المتصل',
-                      Icons.text_fields_rounded,
-                      () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => const QuranPage(resume: true),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
+                SatinCard(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const QuranPage(resume: true),
+                    ),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.text_fields_rounded),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'القراءة بالنص العثماني المتصل',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      Icon(Icons.chevron_left_rounded),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
                 SatinCard(
                   onTap: () => Navigator.push(
                     context,
@@ -212,13 +460,18 @@ class MushafEntryPage extends StatelessWidget {
     IconData icon,
     VoidCallback onTap,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return SatinCard(
       onTap: onTap,
       padding: const EdgeInsets.all(10),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: AthrPalette.petroleum, size: 28),
+          Icon(
+            icon,
+            color: isDark ? AthrPalette.goldLight : AthrPalette.petroleum,
+            size: 27,
+          ),
           const SizedBox(height: 8),
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -226,7 +479,7 @@ class MushafEntryPage extends StatelessWidget {
               title,
               style: const TextStyle(
                 fontWeight: FontWeight.bold,
-                fontSize: 13.5,
+                fontSize: 13,
               ),
             ),
           ),
@@ -236,9 +489,9 @@ class MushafEntryPage extends StatelessWidget {
   }
 }
 
-/// Primary 604-page Madani Mushaf reader using authentic QCF4 fonts,
-/// non-clipping responsive fitting, pinch/double-tap zoom, fullscreen toggle,
-/// multiple bookmarks, eye-comfort/night palettes, and optional continuous text.
+/// Primary 604-page Madani Mushaf reader with authentic QCF4 fonts,
+/// animated 100%-400% zoom, floating zoom bar, fullscreen toggle,
+/// multiple bookmarks, eye-comfort/night palettes, and inline mini audio bar.
 class MushafReader extends StatefulWidget {
   const MushafReader({
     super.key,
@@ -255,16 +508,32 @@ class MushafReader extends StatefulWidget {
 
 class _MushafReaderState extends State<MushafReader> {
   final settings = AppSettingsController.instance;
+  final MushafZoomController _zoomCtrl = MushafZoomController();
   PageController? _pageController;
   int _page = 1;
   bool _fullscreen = false;
   bool _isZoomed = false;
+  bool _zoomBarVisible = true;
+  Timer? _zoomHideTimer;
   double? _brightness;
 
   @override
   void initState() {
     super.initState();
     _init();
+    _scheduleZoomBarHide();
+  }
+
+  void _scheduleZoomBarHide() {
+    _zoomHideTimer?.cancel();
+    _zoomHideTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _zoomBarVisible = false);
+    });
+  }
+
+  void _touchOverlay() {
+    setState(() => _zoomBarVisible = true);
+    _scheduleZoomBarHide();
   }
 
   Future<void> _init() async {
@@ -289,6 +558,8 @@ class _MushafReaderState extends State<MushafReader> {
 
   @override
   void dispose() {
+    _zoomHideTimer?.cancel();
+    _zoomCtrl.dispose();
     _pageController?.dispose();
     if (_brightness != null) {
       PlatformBridge.setReaderBrightness(null);
@@ -318,12 +589,12 @@ class _MushafReaderState extends State<MushafReader> {
         final paperStyle = settings.mushafPaper;
         final isNight = paperStyle == 'night';
         final paperColor = switch (paperStyle) {
-          'night' => const Color(0xFF101F23),
+          'night' => const Color(0xFF0E1D21),
           'white' => const Color(0xFFFFFDF8),
           _ => const Color(0xFFF6EFE0),
         };
         final inkColor =
-            isNight ? const Color(0xFFF1E9DA) : const Color(0xFF1E2828);
+            isNight ? const Color(0xFFF4EBDD) : const Color(0xFF1E2828);
         final verseNumberColor =
             isNight ? AthrPalette.goldLight : AthrPalette.goldDark;
 
@@ -339,7 +610,6 @@ class _MushafReaderState extends State<MushafReader> {
           backgroundColor: paperColor,
           body: Stack(
             children: [
-              // Main page viewer
               Positioned.fill(
                 child: SafeArea(
                   top: !_fullscreen,
@@ -370,13 +640,19 @@ class _MushafReaderState extends State<MushafReader> {
                                     inkColor: inkColor,
                                     verseNumberColor: verseNumberColor,
                                     fontScale: settings.mushafScale,
-                                    onTapPage: () => setState(
-                                      () => _fullscreen = !_fullscreen,
-                                    ),
+                                    zoomController: _zoomCtrl,
+                                    onTapPage: () {
+                                      setState(() {
+                                        _fullscreen = !_fullscreen;
+                                        _zoomBarVisible = true;
+                                      });
+                                      _scheduleZoomBarHide();
+                                    },
                                     onZoomChanged: (zoomed) {
                                       if (zoomed != _isZoomed && mounted) {
                                         setState(() => _isZoomed = zoomed);
                                       }
+                                      if (mounted) _touchOverlay();
                                     },
                                     onLongPressVerse: (surah, verse) =>
                                         _showVerseSheet(
@@ -389,9 +665,34 @@ class _MushafReaderState extends State<MushafReader> {
                                 ),
                               ),
                             ),
-                            if (!_fullscreen) const SizedBox(height: 56),
+                            if (!_fullscreen) ...[
+                              const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 10),
+                                child: MushafMiniAudioBar(),
+                              ),
+                              const SizedBox(height: 56),
+                            ],
                           ],
                         ),
+                ),
+              ),
+
+              // Auto-hiding Floating Zoom Control Pill
+              Positioned(
+                bottom: _fullscreen ? 18 : 66,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: MushafZoomFloatingBar(
+                    zoomController: _zoomCtrl,
+                    visible: _zoomBarVisible || _isZoomed,
+                    fullscreen: _fullscreen,
+                    onInteraction: _scheduleZoomBarHide,
+                    onToggleFullscreen: () {
+                      setState(() => _fullscreen = !_fullscreen);
+                      _touchOverlay();
+                    },
+                  ),
                 ),
               ),
 
@@ -451,6 +752,18 @@ class _MushafReaderState extends State<MushafReader> {
                                     ),
                                   ),
                                 ],
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'الاستماع لهذه السورة',
+                            color: AthrPalette.inkDark,
+                            icon: const Icon(Icons.headphones_rounded, size: 20),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    QuranAudioPage(initialSurah: firstSurah),
                               ),
                             ),
                           ),
@@ -720,10 +1033,16 @@ class _MushafReaderState extends State<MushafReader> {
                     ],
                   ),
                   const SizedBox(height: 14),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('الاحتفاظ بنسبة التكبير عند تقليب الصفحات'),
+                    value: settings.mushafKeepZoom,
+                    onChanged: settings.setMushafKeepZoom,
+                  ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('حجم الخط داخل الصفحة'),
+                      const Text('حجم الخط الأساسي'),
                       Text('${(settings.mushafScale * 100).round()}%'),
                     ],
                   ),
@@ -758,9 +1077,9 @@ class _MushafReaderState extends State<MushafReader> {
                       },
                     ),
                   ],
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   const Text(
-                    'اسحب بإصبعين للتكبير، أو اضغط مرتين للتقريب، واضغط ضغطة واحدة لإخفاء الأشرطة.',
+                    'اسحب بإصبعين للتكبير حتى 400%، أو اضغط مرتين للتقريب السريع، واضغط ضغطة واحدة لملء الشاشة.',
                     style: TextStyle(fontSize: 12),
                   ),
                 ],
@@ -824,8 +1143,452 @@ class _MushafReaderState extends State<MushafReader> {
   }
 }
 
-/// Custom calibrated Madani QCF4 page renderer with InteractiveViewer zoom,
-/// double-tap zoom, zero line clipping, and non-stretched typography.
+/// Offline bounded Solo Juz Reader (does not auto-advance into next Juz,
+/// keeps independent reading position, supports 400% zoom, and opens a
+/// celebration screen upon completing the Juz or all 30 Juz).
+class SoloJuzReader extends StatefulWidget {
+  const SoloJuzReader({super.key, required this.juz});
+  final int juz;
+
+  @override
+  State<SoloJuzReader> createState() => _SoloJuzReaderState();
+}
+
+class _SoloJuzReaderState extends State<SoloJuzReader> {
+  final settings = AppSettingsController.instance;
+  final MushafZoomController _zoomCtrl = MushafZoomController();
+  PageController? _pageController;
+  int _startPage = 1;
+  int _endPage = 21;
+  int _startSurah = 1;
+  int _startVerse = 1;
+  int _endSurah = 2;
+  int _endVerse = 141;
+  int _currentPage = 1;
+  bool _ready = false;
+  bool _isZoomed = false;
+  bool _fullscreen = false;
+  bool _zoomBarVisible = true;
+  Timer? _hideTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadJuzBounds();
+  }
+
+  Future<void> _loadJuzBounds() async {
+    if (!settings.isLoaded) await settings.load();
+    final raw = jsonDecode(
+      await rootBundle.loadString('assets/quran/juz_boundaries.json'),
+    ) as List;
+    final start = raw[widget.juz - 1] as List;
+    final nextStart = raw[widget.juz] as List;
+    final corpus = await QuranCorpus.load();
+
+    final sSurah = start[0] as int;
+    final sVerse = start[1] as int;
+    final nextSurah = nextStart[0] as int;
+    final nextVerse = nextStart[1] as int;
+
+    // Resolve inclusive end Surah & end Verse
+    int eSurah;
+    int eVerse;
+    if (nextSurah > 114) {
+      eSurah = 114;
+      eVerse = corpus.surahs[113].count;
+    } else if (nextVerse > 1) {
+      eSurah = nextSurah;
+      eVerse = nextVerse - 1;
+    } else {
+      eSurah = nextSurah - 1;
+      eVerse = corpus.surahs[eSurah - 1].count;
+    }
+
+    final pStart = qcf.getPageNumber(sSurah, sVerse);
+    final pEnd = qcf.getPageNumber(eSurah, eVerse);
+    final saved = (settings.soloJuzSavedPage(widget.juz) ?? pStart).clamp(
+      pStart,
+      pEnd,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _startPage = pStart;
+      _endPage = pEnd;
+      _startSurah = sSurah;
+      _startVerse = sVerse;
+      _endSurah = eSurah;
+      _endVerse = eVerse;
+      _currentPage = saved;
+      _pageController = PageController(initialPage: saved - pStart);
+      _ready = true;
+    });
+    _scheduleHide();
+  }
+
+  void _scheduleHide() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _zoomBarVisible = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    _zoomCtrl.dispose();
+    _pageController?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirmComplete() async {
+    final jOrdinal = arabicJuzOrdinals[widget.juz - 1];
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('إتمام الجزء $jOrdinal'),
+        content: Text(
+          'هل أتممت قراءة الجزء $jOrdinal كاملًا؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('متابعة القراءة'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('أتممت قراءة الجزء'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    await settings.markSoloJuzCompleted(widget.juz);
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => SoloJuzCompletionPage(
+          completedJuz: widget.juz,
+          allThirtyDone: settings.soloJuzCompleted.length >= 30,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isNight = settings.mushafPaper == 'night';
+    final paperColor = isNight
+        ? const Color(0xFF0E1D21)
+        : settings.mushafPaper == 'white'
+            ? const Color(0xFFFFFDF8)
+            : const Color(0xFFF6EFE0);
+    final inkColor =
+        isNight ? const Color(0xFFF4EBDD) : const Color(0xFF1E2828);
+    final jOrdinal = arabicJuzOrdinals[widget.juz - 1];
+    final total = (_endPage - _startPage + 1).clamp(1, 604);
+    final step = (_currentPage - _startPage + 1).clamp(1, total);
+    final progress = (step / total).clamp(0.0, 1.0);
+    final atEnd = _currentPage >= _endPage;
+
+    return Scaffold(
+      backgroundColor: paperColor,
+      appBar: _fullscreen
+          ? null
+          : AppBar(
+              title: Text('الجزء $jOrdinal'),
+              actions: [
+                IconButton(
+                  tooltip: isNight ? 'ورق كريمي' : 'الوضع الليلي للمصحف',
+                  icon: Icon(
+                    isNight ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                  ),
+                  onPressed: () =>
+                      settings.setMushafPaper(isNight ? 'cream' : 'night'),
+                ),
+              ],
+            ),
+      body: !_ready
+          ? const Center(child: CircularProgressIndicator())
+          : SafeArea(
+              child: Stack(
+                children: [
+                  Column(
+                    children: [
+                      if (!_fullscreen) ...[
+                        LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 4,
+                          color: AthrPalette.gold,
+                          backgroundColor:
+                              AthrPalette.petroleum.withValues(alpha: 0.14),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'الجزء $jOrdinal · صفحة $step من $total',
+                                style: TextStyle(
+                                  color: inkColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                              Text(
+                                '${(progress * 100).round()}%',
+                                style: const TextStyle(
+                                  color: AthrPalette.goldDark,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: PageView.builder(
+                            controller: _pageController,
+                            physics: _isZoomed
+                                ? const NeverScrollableScrollPhysics()
+                                : const PageScrollPhysics(),
+                            itemCount: total,
+                            onPageChanged: (idx) {
+                              final p = _startPage + idx;
+                              setState(() => _currentPage = p);
+                              settings.saveSoloJuzPage(widget.juz, p);
+                            },
+                            itemBuilder: (context, idx) => MushafPageCanvas(
+                              pageNumber: _startPage + idx,
+                              paperColor: paperColor,
+                              inkColor: inkColor,
+                              verseNumberColor: isNight
+                                  ? AthrPalette.goldLight
+                                  : AthrPalette.goldDark,
+                              fontScale: settings.mushafScale,
+                              zoomController: _zoomCtrl,
+                              allowedSurahStart: _startSurah,
+                              allowedVerseStart: _startVerse,
+                              allowedSurahEnd: _endSurah,
+                              allowedVerseEnd: _endVerse,
+                              onTapPage: () {
+                                setState(() {
+                                  _fullscreen = !_fullscreen;
+                                  _zoomBarVisible = true;
+                                });
+                                _scheduleHide();
+                              },
+                              onZoomChanged: (z) {
+                                if (z != _isZoomed && mounted) {
+                                  setState(() => _isZoomed = z);
+                                }
+                                if (mounted) {
+                                  setState(() => _zoomBarVisible = true);
+                                  _scheduleHide();
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (!_fullscreen)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: paperColor,
+                            border: Border(
+                              top: BorderSide(
+                                color: AthrPalette.gold.withValues(alpha: 0.35),
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              OutlinedButton(
+                                onPressed: step > 1
+                                    ? () =>
+                                        _pageController?.jumpToPage(step - 2)
+                                    : null,
+                                child: const Text('السابق'),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: atEnd
+                                        ? AthrPalette.gold
+                                        : AthrPalette.petroleum,
+                                    foregroundColor: atEnd
+                                        ? AthrPalette.petroleumDeep
+                                        : AthrPalette.inkDark,
+                                  ),
+                                  onPressed: _confirmComplete,
+                                  icon: const Icon(
+                                    Icons.check_circle_outline,
+                                    size: 18,
+                                  ),
+                                  label: const Text('أتممت قراءة الجزء'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              OutlinedButton(
+                                onPressed: step < total
+                                    ? () => _pageController?.jumpToPage(step)
+                                    : null,
+                                child: const Text('التالي'),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  Positioned(
+                    bottom: _fullscreen ? 16 : 64,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: MushafZoomFloatingBar(
+                        zoomController: _zoomCtrl,
+                        visible: _zoomBarVisible || _isZoomed,
+                        fullscreen: _fullscreen,
+                        onInteraction: _scheduleHide,
+                        onToggleFullscreen: () => setState(() {
+                          _fullscreen = !_fullscreen;
+                          _zoomBarVisible = true;
+                          _scheduleHide();
+                        }),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+class SoloJuzCompletionPage extends StatelessWidget {
+  const SoloJuzCompletionPage({
+    super.key,
+    required this.completedJuz,
+    required this.allThirtyDone,
+  });
+
+  final int completedJuz;
+  final bool allThirtyDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final currentName = arabicJuzOrdinals[(completedJuz - 1).clamp(0, 29)];
+    final hasNext = completedJuz < 30;
+    final nextName =
+        hasNext ? arabicJuzOrdinals[completedJuz.clamp(0, 29)] : '';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          allThirtyDone ? 'هنيئًا لك ختم القرآن' : 'إتمام الجزء $currentName',
+        ),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            SatinCard(
+              darkAccent: true,
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  const HeaderCrestEmblem(size: 62),
+                  const SizedBox(height: 12),
+                  Text(
+                    allThirtyDone
+                        ? 'الحمد لله الذي بنعمته تتم الصالحات\nأتممت قراءة القرآن الكريم كاملًا (30 جزءًا)'
+                        : 'هنيئًا لك إتمام الجزء $currentName من القرآن الكريم',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: AthrPalette.goldLight,
+                      fontFamily: 'Amiri',
+                      fontSize: 25,
+                      fontWeight: FontWeight.bold,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'تقبّل الله منك تلاوتك، وجعل القرآن ربيع قلبك، ونور صدرك، ورفعةً لدرجاتك.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AthrPalette.inkDark,
+                      fontFamily: 'Amiri',
+                      fontSize: 19,
+                      height: 1.7,
+                    ),
+                  ),
+                  if (allThirtyDone) ...[
+                    const Divider(color: AthrPalette.gold, height: 28),
+                    const Text(
+                      'اللَّهُمَّ ارْحَمْنَا بِالْقُرْآنِ وَاجْعَلْهُ لَنَا إِمَامًا وَنُورًا وَهُدًى وَرَحْمَةً، '
+                      'وَارْزُقْنَا تِلَاوَتَهُ آنَاءَ اللَّيْلِ وَأَطْرَافَ النَّهَارِ، '
+                      'وَاغْفِرْ لِوَالِدِنَا عَبْدِ الْوَكِيلِ عَبْدِ السَّيِّدِ مُحَمَّدٍ وَارْحَمْهُ.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AthrPalette.goldLight,
+                        fontFamily: 'Amiri',
+                        fontSize: 17.5,
+                        height: 1.8,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            if (hasNext)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AthrPalette.gold,
+                  foregroundColor: AthrPalette.petroleumDeep,
+                  minimumSize: const Size(double.infinity, 52),
+                ),
+                onPressed: () => Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => SoloJuzReader(juz: completedJuz + 1),
+                  ),
+                ),
+                icon: const Icon(Icons.auto_stories_rounded),
+                label: Text('متابعة قراءة الجزء $nextName'),
+              ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 48),
+              ),
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.layers_outlined),
+              label: const Text('العودة إلى فهرس الأجزاء'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Calibrated Madani QCF4 page renderer supporting smooth animated Pinch &
+/// Double-Tap zoom up to 400% (4.0x) and optional persistent zoom across pages.
 class MushafPageCanvas extends StatefulWidget {
   const MushafPageCanvas({
     super.key,
@@ -836,6 +1599,7 @@ class MushafPageCanvas extends StatefulWidget {
     required this.fontScale,
     required this.onTapPage,
     required this.onZoomChanged,
+    this.zoomController,
     this.onLongPressVerse,
     this.allowedSurahStart,
     this.allowedVerseStart,
@@ -850,6 +1614,7 @@ class MushafPageCanvas extends StatefulWidget {
   final double fontScale;
   final VoidCallback onTapPage;
   final ValueChanged<bool> onZoomChanged;
+  final MushafZoomController? zoomController;
   final void Function(int surah, int verse)? onLongPressVerse;
   final int? allowedSurahStart;
   final int? allowedVerseStart;
@@ -860,19 +1625,46 @@ class MushafPageCanvas extends StatefulWidget {
   State<MushafPageCanvas> createState() => _MushafPageCanvasState();
 }
 
-class _MushafPageCanvasState extends State<MushafPageCanvas> {
-  final TransformationController _zoomController = TransformationController();
+class _MushafPageCanvasState extends State<MushafPageCanvas>
+    with SingleTickerProviderStateMixin {
+  final TransformationController _txController = TransformationController();
+  late final AnimationController _animCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+  );
+  Animation<Matrix4>? _matrixAnim;
   Offset _doubleTapOrigin = Offset.zero;
   bool _isZoomed = false;
 
   @override
   void initState() {
     super.initState();
-    _zoomController.addListener(_notifyZoom);
+    _txController.addListener(_notifyZoom);
+    _animCtrl.addListener(() {
+      if (_matrixAnim != null) {
+        _txController.value = _matrixAnim!.value;
+      }
+    });
+    widget.zoomController?.bindCanvas(_animateToScale);
+    if (AppSettingsController.instance.mushafKeepZoom &&
+        (widget.zoomController?.scale ?? 1.0) > 1.04) {
+      final keep = widget.zoomController!.scale;
+      _txController.value = Matrix4.identity()..scale(keep);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MushafPageCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.zoomController != widget.zoomController) {
+      oldWidget.zoomController?.unbindCanvas(_animateToScale);
+      widget.zoomController?.bindCanvas(_animateToScale);
+    }
   }
 
   void _notifyZoom() {
-    final scale = _zoomController.value.getMaxScaleOnAxis();
+    final scale = _txController.value.getMaxScaleOnAxis();
+    widget.zoomController?.reportScale(scale);
     final zoomed = scale > 1.04;
     if (zoomed != _isZoomed && mounted) {
       setState(() => _isZoomed = zoomed);
@@ -880,31 +1672,55 @@ class _MushafPageCanvasState extends State<MushafPageCanvas> {
     widget.onZoomChanged(zoomed);
   }
 
-  @override
-  void dispose() {
-    _zoomController.removeListener(_notifyZoom);
-    _zoomController.dispose();
-    super.dispose();
+  void _animateToScale(double targetScale, {Offset? focal}) {
+    final clamped = targetScale.clamp(1.0, 4.0);
+    Matrix4 targetMatrix;
+    if (clamped <= 1.02) {
+      targetMatrix = Matrix4.identity();
+    } else {
+      final origin = focal ??
+          Offset(
+            (context.size?.width ?? 360) / 2,
+            (context.size?.height ?? 600) / 2,
+          );
+      final x = -origin.dx * (clamped - 1);
+      final y = -origin.dy * (clamped - 1);
+      targetMatrix = Matrix4.identity()
+        ..translate(x, y)
+        ..scale(clamped);
+    }
+    _matrixAnim = Matrix4Tween(
+      begin: _txController.value,
+      end: targetMatrix,
+    ).animate(
+      CurvedAnimation(parent: _animCtrl, curve: Curves.easeOutCubic),
+    );
+    _animCtrl.forward(from: 0);
   }
 
   void _handleDoubleTap() {
-    final currentScale = _zoomController.value.getMaxScaleOnAxis();
+    final currentScale = _txController.value.getMaxScaleOnAxis();
     if (currentScale > 1.08) {
-      _zoomController.value = Matrix4.identity();
+      _animateToScale(1.0);
     } else {
-      const targetScale = 2.05;
-      final x = -_doubleTapOrigin.dx * (targetScale - 1);
-      final y = -_doubleTapOrigin.dy * (targetScale - 1);
-      _zoomController.value = Matrix4.identity()
-        ..translate(x, y)
-        ..scale(targetScale);
+      _animateToScale(2.25, focal: _doubleTapOrigin);
     }
+  }
+
+  @override
+  void dispose() {
+    widget.zoomController?.unbindCanvas(_animateToScale);
+    _animCtrl.dispose();
+    _txController.removeListener(_notifyZoom);
+    _txController.dispose();
+    super.dispose();
   }
 
   bool _isVerseAllowed(int surah, int verse) {
     if (widget.allowedSurahStart != null && widget.allowedVerseStart != null) {
       if (surah < widget.allowedSurahStart!) return false;
-      if (surah == widget.allowedSurahStart! && verse < widget.allowedVerseStart!) {
+      if (surah == widget.allowedSurahStart! &&
+          verse < widget.allowedVerseStart!) {
         return false;
       }
     }
@@ -923,7 +1739,6 @@ class _MushafPageCanvasState extends State<MushafPageCanvas> {
     final ranges = qcf.getPageData(page);
     final pageFont = 'QCF_P${page.toString().padLeft(3, '0')}';
 
-    // Reference QCF font size at standard ~392dp page width.
     final qcfBase = _canonicalPageFontSize(page) * widget.fontScale;
     final isOpeningSpread = page == 1 || page == 2;
     final spans = <InlineSpan>[];
@@ -1005,10 +1820,11 @@ class _MushafPageCanvasState extends State<MushafPageCanvas> {
       onDoubleTapDown: (d) => _doubleTapOrigin = d.localPosition,
       onDoubleTap: _handleDoubleTap,
       child: InteractiveViewer(
-        transformationController: _zoomController,
+        transformationController: _txController,
         minScale: 1.0,
-        maxScale: 3.2,
+        maxScale: 4.0,
         panEnabled: _isZoomed,
+        boundaryMargin: _isZoomed ? const EdgeInsets.all(24) : EdgeInsets.zero,
         child: Container(
           color: widget.paperColor,
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),

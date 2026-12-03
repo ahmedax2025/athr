@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../core/services/cloud_sync_service.dart';
 import '../core/services/platform_bridge.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
@@ -25,6 +26,8 @@ class _ContactPageState extends State<ContactPage> {
 
   Future<void> _load() async {
     try {
+      final cached = AthrCloudSync.instance.contactConfig;
+      if (cached.isNotEmpty) _remoteContact = cached;
       if (KhatmaService.instance == null) {
         await KhatmaService.initialize();
       }
@@ -41,9 +44,13 @@ class _ContactPageState extends State<ContactPage> {
 
   @override
   Widget build(BuildContext context) {
-    final email = _remoteContact?['email'] as String?;
-    final whatsapp = _remoteContact?['whatsapp'] as String?;
-    final note = _remoteContact?['note'] as String?;
+    final email = (_remoteContact?['email'] as String? ?? '').trim();
+    final whatsapp = (_remoteContact?['whatsapp'] as String? ?? '').trim();
+    final telegram = (_remoteContact?['telegram'] as String? ?? '').trim();
+    final facebook = (_remoteContact?['facebook'] as String? ?? '').trim();
+    final messenger = (_remoteContact?['messenger'] as String? ?? '').trim();
+    final website = (_remoteContact?['website'] as String? ?? '').trim();
+    final note = (_remoteContact?['note'] as String? ?? '').trim();
 
     return Scaffold(
       appBar: AppBar(title: const Text('تواصل معنا')),
@@ -69,8 +76,9 @@ class _ContactPageState extends State<ContactPage> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    note ??
-                        'تطبيق صدقة جارية على روح المغفور له بإذن الله عبدالوكيل عبدالسيد محمد. نسعد باقتراحاتكم وملاحظاتكم لتطوير التطبيق وخدمة القرآن الكريم.',
+                    note.isNotEmpty
+                        ? note
+                        : 'تطبيق صدقة جارية على روح المغفور له بإذن الله عبدالوكيل عبدالسيد محمد. نسعد باقتراحاتكم وملاحظاتكم لتطوير التطبيق وخدمة القرآن الكريم.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: AthrPalette.inkDark,
@@ -83,20 +91,57 @@ class _ContactPageState extends State<ContactPage> {
             ),
             const SizedBox(height: 14),
             if (_loading) const LinearProgressIndicator(),
-            if (whatsapp != null && whatsapp.isNotEmpty)
+            if (whatsapp.isNotEmpty)
               Card(
                 child: ListTile(
-                  leading: const Icon(Icons.chat_outlined,
-                      color: AthrPalette.success),
+                  leading: const Icon(
+                    Icons.chat_outlined,
+                    color: AthrPalette.success,
+                  ),
                   title: const Text('التواصل عبر واتساب'),
                   subtitle: Text(whatsapp),
-                  onTap: () => launchUrl(
-                    Uri.parse('https://wa.me/${whatsapp.replaceAll(RegExp(r'[^0-9]'), '')}'),
-                    mode: LaunchMode.externalApplication,
+                  onTap: () => _openExternal(
+                    whatsapp.startsWith('http')
+                        ? whatsapp
+                        : 'https://wa.me/${whatsapp.replaceAll(RegExp(r'[^0-9]'), '')}',
                   ),
                 ),
               ),
-            if (email != null && email.isNotEmpty)
+            if (telegram.isNotEmpty)
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.send_outlined,
+                    color: AthrPalette.petroleum,
+                  ),
+                  title: const Text('قناة أو حساب تيليجرام'),
+                  subtitle: Text(telegram),
+                  onTap: () => _openExternal(
+                    telegram.startsWith('http')
+                        ? telegram
+                        : 'https://t.me/${telegram.replaceFirst('@', '')}',
+                  ),
+                ),
+              ),
+            if (facebook.isNotEmpty)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.facebook_rounded),
+                  title: const Text('صفحة فيسبوك'),
+                  subtitle: Text(facebook),
+                  onTap: () => _openExternal(facebook),
+                ),
+              ),
+            if (messenger.isNotEmpty)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.forum_outlined),
+                  title: const Text('التواصل عبر Messenger'),
+                  subtitle: Text(messenger),
+                  onTap: () => _openExternal(messenger),
+                ),
+              ),
+            if (email.isNotEmpty)
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.mail_outline_rounded),
@@ -111,7 +156,16 @@ class _ContactPageState extends State<ContactPage> {
                       }
                     },
                   ),
-                  onTap: () => launchUrl(Uri.parse('mailto:$email')),
+                  onTap: () => _openExternal('mailto:$email'),
+                ),
+              ),
+            if (website.isNotEmpty)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.language_rounded),
+                  title: const Text('الموقع الإلكتروني'),
+                  subtitle: Text(website),
+                  onTap: () => _openExternal(website),
                 ),
               ),
             Card(
@@ -131,15 +185,19 @@ class _ContactPageState extends State<ContactPage> {
                 leading: const Icon(Icons.code_rounded),
                 title: const Text('صفحة المشروع والمصدر'),
                 subtitle: const Text('github.com/ahmedax2025/athr'),
-                onTap: () => launchUrl(
-                  Uri.parse('https://github.com/ahmedax2025/athr'),
-                  mode: LaunchMode.externalApplication,
-                ),
+                onTap: () => _openExternal('https://github.com/ahmedax2025/athr'),
               ),
             ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _openExternal(String raw) async {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri != null) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 }

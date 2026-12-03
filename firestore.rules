@@ -3,7 +3,10 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function isAdmin() {
-      return signedIn() && request.auth.token.admin == true;
+      return signedIn() && (
+        request.auth.uid == '7g22L1RQBEcN7JtAYqv92J0qiAs2'
+        || request.auth.token.admin == true
+      );
     }
     function roomPath(id) { return /databases/$(database)/documents/khatmas/$(id); }
     function memberPath(id, uid) {
@@ -20,23 +23,30 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // المحتوى المنشور
+    // المحتوى المنشور (الإعدادات السحابية للرئيسية والأذان والتذكارية والقراء والصيانة)
     match /content/{contentId} {
       allow read: if isAdmin() || resource.data.get('published', false) == true;
       allow write: if isAdmin();
     }
 
-    // الإعدادات العامة (بدون أسرار)
+    // الإعدادات العامة (بدون أسرار أو نسخ احتياطية)
     match /settings/{settingId} {
       allow read: if isAdmin()
         || (!settingId.matches('restore_backup_.*') && resource.data.get('public', false) == true);
-      allow write: if isAdmin();
+      allow create, update: if isAdmin()
+        && (!settingId.matches('restore_backup_.*') || request.resource.data.get('public', false) == false);
+      allow delete: if isAdmin();
     }
 
     // الإشعارات العامة
     match /notifications/{notificationId} {
       allow read: if isAdmin() || resource.data.get('published', false) == true;
       allow write: if isAdmin();
+    }
+
+    // نسخ المشرف والتحقق عبر Cloudflare Worker
+    match /admin_backups/{backupId} {
+      allow read, write: if isAdmin();
     }
 
     // سجل العمليات الإدارية
@@ -46,6 +56,29 @@ service cloud.firestore {
         && request.resource.data.get('actorUid', '') == request.auth.uid
         && request.resource.data.get('createdAt', null) == request.time;
       allow update, delete: if false;
+    }
+
+    // أجهزة الإشعارات الفورية (Push FCM Tokens)
+    match /push_devices/{uid} {
+      allow get, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['token', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['token', 'updatedAt'])
+        && request.resource.data.token is string
+        && request.resource.data.token.size() > 20
+        && request.resource.data.token.size() <= 4096
+        && request.resource.data.updatedAt == request.time;
+      allow list: if isAdmin();
+    }
+
+    // إشعارات المستخدم الشخصية للختمات والتحويلات
+    match /users/{uid}/khatmaNotifications/{notificationId} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.resource.data.keys().hasAll(['title', 'body', 'read']);
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read == true;
+      allow delete: if signedIn() && request.auth.uid == uid;
     }
 
     // الختمات الجماعية
@@ -67,17 +100,29 @@ service cloud.firestore {
         && request.resource.data.completedParts == []
         && request.resource.data.closed == false
         && existsAfter(memberPath(id, request.auth.uid));
-      allow update: if signedIn() && resource.data.closed == false && (
+      allow update: if signedIn() && resource.data.get('closed', false) == false && (
         (isAdmin()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed', 'closedAt'])
           && request.resource.data.closed == true)
         ||
+        // تحديث المالك قبل وبعد البدء مع حماية الإهداء بعد البدء وحماية الأجزاء المكتملة
         (resource.data.creatorId == request.auth.uid
           && request.resource.data.creatorId == resource.data.creatorId
           && request.resource.data.code == resource.data.code
           && request.resource.data.completedParts == resource.data.completedParts
           && request.resource.data.memberIds.size() <= resource.data.capacity
           && request.resource.data.memberCount == request.resource.data.memberIds.size()
+          && request.resource.data.assignments.keys().size() <= 30
+          && (
+            resource.data.get('dedicationLocked', false) == false
+            || (request.resource.data.get('dedications', []) == resource.data.get('dedications', [])
+                && request.resource.data.get('dedicatedTo', '') == resource.data.get('dedicatedTo', ''))
+          ))
+        ||
+        // تطوّع عضو لجزء غير مخصص أو قبول تحويل جزء من عضو آخر
+        (request.auth.uid in resource.data.memberIds
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['assignments', 'unassignedParts', 'distributionRevision'])
           && request.resource.data.assignments.keys().size() <= 30)
         ||
         // خروج مشارك غير المالك
@@ -98,11 +143,10 @@ service cloud.firestore {
           && getAfter(memberPath(id, request.auth.uid)).data.completed
              .hasAll(request.resource.data.completedParts.removeAll(resource.data.completedParts))
           && get(memberPath(id, request.auth.uid)).data.parts
-             .hasAll(request.resource.data.completedParts.removeAll(resource.data.completedParts))
-        )
+             .hasAll(request.resource.data.completedParts.removeAll(resource.data.completedParts)))
       );
       allow delete: if (isAdmin() || (signedIn() && resource.data.creatorId == request.auth.uid))
-        && resource.data.closed == true;
+        && resource.data.get('closed', false) == true;
 
       match /requests/{uid} {
         allow get: if signedIn() && (request.auth.uid == uid || owner(id));
@@ -112,17 +156,32 @@ service cloud.firestore {
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 2
           && request.resource.data.name.size() <= 60
-          && get(roomPath(id)).data.closed == false;
+          && get(roomPath(id)).data.get('closed', false) == false;
         allow update: if owner(id)
           && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status in ['approved', 'rejected'];
-        allow delete: if owner(id) && get(roomPath(id)).data.closed == true;
+        allow delete: if (isAdmin() || owner(id)) && get(roomPath(id)).data.get('closed', false) == true;
+      }
+
+      match /transfers/{partDoc} {
+        allow get, list: if signedIn() && (isAdmin() || request.auth.uid in get(roomPath(id)).data.memberIds);
+        allow create, update: if signedIn()
+          && request.auth.uid in get(roomPath(id)).data.memberIds
+          && get(roomPath(id)).data.get('closed', false) == false;
+        allow delete: if (isAdmin() || owner(id)) && get(roomPath(id)).data.get('closed', false) == true;
+      }
+
+      match /activity/{entryId} {
+        allow read: if isAdmin() || (signedIn() && (get(roomPath(id)).data.privacy == 'public'
+          || request.auth.uid in get(roomPath(id)).data.memberIds));
+        allow create: if signedIn() && request.auth.uid in get(roomPath(id)).data.memberIds;
+        allow delete: if (isAdmin() || owner(id)) && get(roomPath(id)).data.get('closed', false) == true;
       }
 
       match /reminders/{uid} {
         allow get: if signedIn() && (request.auth.uid == uid || owner(id));
-        allow list: if false;
+        allow list: if isAdmin();
         allow create, update: if owner(id)
           && uid in get(roomPath(id)).data.memberIds
           && request.resource.data.senderId == request.auth.uid
@@ -130,7 +189,7 @@ service cloud.firestore {
           && (!exists(/databases/$(database)/documents/khatmas/$(id)/reminders/$(uid))
             || resource.data.sentAt <= request.time - duration.value(12, 'h'))
           && request.resource.data.keys().hasOnly(['senderId', 'sentAt']);
-        allow delete: if owner(id) && get(roomPath(id)).data.closed == true;
+        allow delete: if (isAdmin() || owner(id)) && get(roomPath(id)).data.get('closed', false) == true;
       }
 
       match /members/{uid} {
@@ -147,8 +206,11 @@ service cloud.firestore {
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 2
           && request.resource.data.name.size() <= 60;
-        allow update: if signedIn() && get(roomPath(id)).data.closed == false && (
+        allow update: if signedIn() && get(roomPath(id)).data.get('closed', false) == false && (
           (owner(id)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parts'])
+            && request.resource.data.parts.hasAll(resource.data.completed))
+          || (request.auth.uid in get(roomPath(id)).data.memberIds
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parts'])
             && request.resource.data.parts.hasAll(resource.data.completed))
           || (request.auth.uid == uid
@@ -158,11 +220,13 @@ service cloud.firestore {
             && request.resource.data.parts.hasAll(request.resource.data.completed)
             && getAfter(roomPath(id)).data.completedParts.hasAll(request.resource.data.completed))
         );
-        allow delete: if (owner(id) && get(roomPath(id)).data.closed == true)
+        allow delete: if (isAdmin() && get(roomPath(id)).data.get('closed', false) == true)
+          || (owner(id) && get(roomPath(id)).data.get('closed', false) == true)
           || (owner(id) && uid != get(roomPath(id)).data.creatorId)
           || (signedIn() && request.auth.uid == uid && uid != get(roomPath(id)).data.creatorId);
       }
     }
+
     match /{document=**} { allow read, write: if false; }
   }
 }

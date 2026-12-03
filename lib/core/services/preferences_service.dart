@@ -118,6 +118,41 @@ class AppSettingsController extends ChangeNotifier {
   double _mushafScale = 1.0;
   double get mushafScale => _mushafScale;
 
+  bool _mushafKeepZoom = false;
+  bool get mushafKeepZoom => _mushafKeepZoom;
+
+  Set<int> _soloJuzCompleted = {};
+  Set<int> get soloJuzCompleted => Set.unmodifiable(_soloJuzCompleted);
+  final Map<int, int> _soloJuzPages = {};
+  int? soloJuzSavedPage(int juz) => _soloJuzPages[juz];
+
+  // Audio Download & Adhan Extra Preferences
+  bool _wifiOnlyAudioDownload = false;
+  bool get wifiOnlyAudioDownload => _wifiOnlyAudioDownload;
+
+  String _adhanPlayMode = 'full'; // full, short
+  String get adhanPlayMode => _adhanPlayMode;
+
+  String? _fajrMuezzinId;
+  String? get fajrMuezzinId => _fajrMuezzinId;
+
+  bool _fridayKahfReminder = false;
+  bool get fridayKahfReminder => _fridayKahfReminder;
+  int _fridayKahfHour = 10;
+  int _fridayKahfMinute = 0;
+  TimeOfDay get fridayKahfTime =>
+      TimeOfDay(hour: _fridayKahfHour, minute: _fridayKahfMinute);
+
+  int _morningAdhkarHour = 7;
+  int _morningAdhkarMinute = 0;
+  TimeOfDay get morningAdhkarTime =>
+      TimeOfDay(hour: _morningAdhkarHour, minute: _morningAdhkarMinute);
+
+  int _eveningAdhkarHour = 17;
+  int _eveningAdhkarMinute = 0;
+  TimeOfDay get eveningAdhkarTime =>
+      TimeOfDay(hour: _eveningAdhkarHour, minute: _eveningAdhkarMinute);
+
   // Notification & Adhan Settings
   final Map<String, bool> _prayerAdhanEnabled = {
     'الفجر': true,
@@ -129,13 +164,13 @@ class AppSettingsController extends ChangeNotifier {
   bool isPrayerAdhanEnabled(String prayer) =>
       _prayerAdhanEnabled[prayer] ?? true;
 
-  String _muezzinId = 'system'; // system, afasy, makkah, minshawi
+  String _muezzinId = 'makkah'; // makkah, afasy, minshawi
   String get muezzinId => _muezzinId;
 
   int _prePrayerMinutes = 10; // 0 = off, 5, 10, 15, 20, 30
   int get prePrayerMinutes => _prePrayerMinutes;
 
-  bool _postPrayerReminder = false;
+  bool _postPrayerReminder = true;
   bool get postPrayerReminder => _postPrayerReminder;
 
   bool _nightPrayerReminder = false;
@@ -207,6 +242,29 @@ class AppSettingsController extends ChangeNotifier {
                 : 'white');
     _mushafMode = prefs.getString('mushaf_mode') ?? 'qcf';
     _mushafScale = (prefs.getDouble('mushaf_zoom_scale') ?? 1.0).clamp(0.85, 1.35);
+    _mushafKeepZoom = prefs.getBool('mushaf_keep_zoom') ?? false;
+    _soloJuzCompleted = (prefs.getStringList('solo_juz_completed_v1') ?? [])
+        .map(int.tryParse)
+        .whereType<int>()
+        .where((j) => j >= 1 && j <= 30)
+        .toSet();
+    _soloJuzPages
+      ..clear()
+      ..addAll(
+        _decodeIntMap(prefs.getString('solo_juz_pages_v1')).map(
+          (k, v) => MapEntry(int.tryParse(k) ?? 0, v),
+        )..remove(0),
+      );
+    _wifiOnlyAudioDownload = prefs.getBool('audio_wifi_only') ?? false;
+    _adhanPlayMode = prefs.getString('adhan_play_mode') ?? 'full';
+    _fajrMuezzinId = prefs.getString('adhan_fajr_muezzin');
+    _fridayKahfReminder = prefs.getBool('friday_kahf_reminder') ?? false;
+    _fridayKahfHour = prefs.getInt('friday_kahf_hour') ?? 10;
+    _fridayKahfMinute = prefs.getInt('friday_kahf_minute') ?? 0;
+    _morningAdhkarHour = prefs.getInt('morning_adhkar_hour') ?? 7;
+    _morningAdhkarMinute = prefs.getInt('morning_adhkar_minute') ?? 0;
+    _eveningAdhkarHour = prefs.getInt('evening_adhkar_hour') ?? 17;
+    _eveningAdhkarMinute = prefs.getInt('evening_adhkar_minute') ?? 0;
 
     _wirdHistory = _decodeWirdHistory(prefs.getString('wird_history_v2'));
     _bookmarks = _decodeBookmarks(
@@ -214,9 +272,14 @@ class AppSettingsController extends ChangeNotifier {
       legacyPage: prefs.getInt('mushaf_bookmark'),
     );
 
-    _muezzinId = prefs.getString('adhan_muezzin') ?? 'system';
+    final storedMuezzin = prefs.getString('adhan_muezzin');
+    _muezzinId = (storedMuezzin == null ||
+            storedMuezzin.isEmpty ||
+            storedMuezzin == 'system')
+        ? 'makkah'
+        : storedMuezzin;
     _prePrayerMinutes = prefs.getInt('pre_prayer_minutes') ?? 10;
-    _postPrayerReminder = prefs.getBool('post_prayer_reminder') ?? false;
+    _postPrayerReminder = prefs.getBool('post_prayer_reminder') ?? true;
     _nightPrayerReminder = prefs.getBool('night_prayer_reminder') ?? false;
     _nightPrayerHour = prefs.getInt('night_prayer_hour') ?? 2;
     _nightPrayerMinute = prefs.getInt('night_prayer_minute') ?? 30;
@@ -308,6 +371,82 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
     final prefs = await _ensurePrefs();
     await prefs.setDouble('mushaf_zoom_scale', _mushafScale);
+  }
+
+  Future<void> setMushafKeepZoom(bool keep) async {
+    _mushafKeepZoom = keep;
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setBool('mushaf_keep_zoom', keep);
+  }
+
+  Future<void> saveSoloJuzPage(int juz, int page) async {
+    if (juz < 1 || juz > 30) return;
+    _soloJuzPages[juz] = page;
+    final prefs = await _ensurePrefs();
+    await prefs.setString(
+      'solo_juz_pages_v1',
+      jsonEncode(_soloJuzPages.map((k, v) => MapEntry('$k', v))),
+    );
+  }
+
+  Future<void> markSoloJuzCompleted(int juz) async {
+    if (juz < 1 || juz > 30) return;
+    _soloJuzCompleted.add(juz);
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setStringList(
+      'solo_juz_completed_v1',
+      _soloJuzCompleted.map((e) => '$e').toList()..sort(),
+    );
+  }
+
+  Future<void> unmarkSoloJuzCompleted(int juz) async {
+    _soloJuzCompleted.remove(juz);
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setStringList(
+      'solo_juz_completed_v1',
+      _soloJuzCompleted.map((e) => '$e').toList()..sort(),
+    );
+  }
+
+  Future<void> setWifiOnlyAudioDownload(bool value) async {
+    _wifiOnlyAudioDownload = value;
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setBool('audio_wifi_only', value);
+  }
+
+  Future<void> setAdhanPlayMode(String mode) async {
+    _adhanPlayMode = mode == 'short' ? 'short' : 'full';
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setString('adhan_play_mode', _adhanPlayMode);
+  }
+
+  Future<void> setFajrMuezzinId(String? id) async {
+    _fajrMuezzinId = (id == null || id.isEmpty) ? null : id;
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    if (_fajrMuezzinId == null) {
+      await prefs.remove('adhan_fajr_muezzin');
+    } else {
+      await prefs.setString('adhan_fajr_muezzin', _fajrMuezzinId!);
+    }
+  }
+
+  Future<void> setFridayKahfReminder(bool value, {TimeOfDay? time}) async {
+    _fridayKahfReminder = value;
+    if (time != null) {
+      _fridayKahfHour = time.hour;
+      _fridayKahfMinute = time.minute;
+    }
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setBool('friday_kahf_reminder', value);
+    await prefs.setInt('friday_kahf_hour', _fridayKahfHour);
+    await prefs.setInt('friday_kahf_minute', _fridayKahfMinute);
   }
 
   Future<void> setWirdGoalPages(int pages) async {
@@ -496,18 +635,30 @@ class AppSettingsController extends ChangeNotifier {
     await prefs.setInt('wird_reminder_minute', _wirdReminderMinute);
   }
 
-  Future<void> setMorningAdhkarReminder(bool value) async {
+  Future<void> setMorningAdhkarReminder(bool value, {TimeOfDay? time}) async {
     _morningAdhkarReminder = value;
+    if (time != null) {
+      _morningAdhkarHour = time.hour;
+      _morningAdhkarMinute = time.minute;
+    }
     notifyListeners();
     final prefs = await _ensurePrefs();
     await prefs.setBool('morning_adhkar_reminder', value);
+    await prefs.setInt('morning_adhkar_hour', _morningAdhkarHour);
+    await prefs.setInt('morning_adhkar_minute', _morningAdhkarMinute);
   }
 
-  Future<void> setEveningAdhkarReminder(bool value) async {
+  Future<void> setEveningAdhkarReminder(bool value, {TimeOfDay? time}) async {
     _eveningAdhkarReminder = value;
+    if (time != null) {
+      _eveningAdhkarHour = time.hour;
+      _eveningAdhkarMinute = time.minute;
+    }
     notifyListeners();
     final prefs = await _ensurePrefs();
     await prefs.setBool('evening_adhkar_reminder', value);
+    await prefs.setInt('evening_adhkar_hour', _eveningAdhkarHour);
+    await prefs.setInt('evening_adhkar_minute', _eveningAdhkarMinute);
   }
 
   Future<void> setHijriAdjustment(int delta) async {

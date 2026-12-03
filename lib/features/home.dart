@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../core/services/cloud_sync_service.dart';
 import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/utils/hijri_date.dart';
 import '../core/widgets/athr_components.dart';
+import '../core/widgets/athr_logo.dart';
 import 'admin.dart';
 import 'charity.dart';
 import 'contact.dart';
@@ -26,8 +30,9 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final settings = AppSettingsController.instance;
+  final cloud = AthrCloudSync.instance;
   PrayerScheduleSnapshot? _prayer;
   int _trackedToday = 0;
   DateTime _now = DateTime.now();
@@ -37,6 +42,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshDashboardData();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -50,15 +56,25 @@ class _HomePageState extends State<HomePage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshDashboardData(reloadPrefs: true);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     super.dispose();
   }
 
-  Future<void> _refreshDashboardData() async {
-    if (!settings.isLoaded) await settings.load();
-    final snap = await PrayerCalculator.loadCurrentSnapshot(nowOverride: _now);
+  Future<void> _refreshDashboardData({bool reloadPrefs = false}) async {
     final prefs = await SharedPreferences.getInstance();
+    if (reloadPrefs) await prefs.reload();
+    if (!settings.isLoaded) await settings.load(overridePrefs: prefs);
+    await cloud.loadCached();
+    final snap = await PrayerCalculator.loadCurrentSnapshot(nowOverride: _now);
     final tracked = PrayerJournal(prefs).count(_now);
     if (mounted) {
       setState(() {
@@ -79,11 +95,20 @@ class _HomePageState extends State<HomePage> {
         ),
         pageBuilder: (_, _, _) => page,
         transitionsBuilder: (_, anim, _, child) {
-          final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+          final curved =
+              CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
           return FadeTransition(opacity: curved, child: child);
         },
       ),
     ).then((_) => _refreshDashboardData());
+  }
+
+  Future<void> _toggleThemeQuick(BuildContext context) async {
+    if (settings.hapticsEnabled) HapticFeedback.selectionClick();
+    final isCurrentlyDark = Theme.of(context).brightness == Brightness.dark;
+    await settings.setThemeMode(
+      isCurrentlyDark ? ThemeMode.light : ThemeMode.dark,
+    );
   }
 
   String _formatClock(DateTime time) =>
@@ -108,74 +133,97 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: settings,
+      animation: Listenable.merge([settings, cloud]),
       builder: (context, _) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         final textScale = MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
+        final screenHeight = MediaQuery.sizeOf(context).height;
         final wirdToday = settings.wirdPagesOn(_now);
         final wirdGoal = settings.wirdGoalPages;
         final snap = _prayer;
-        final remaining = snap == null
-            ? Duration.zero
-            : snap.nextPrayerTime.difference(_now);
+        final remaining =
+            snap == null ? Duration.zero : snap.nextPrayerTime.difference(_now);
+        final homeCfg = cloud.homeConfig;
 
         return Scaffold(
           backgroundColor:
               isDark ? AthrPalette.canvasDark : AthrPalette.canvasLight,
           body: Column(
             children: [
-              _buildCurvedHeader(context),
+              _buildCurvedHeader(
+                context,
+                compactHeight: screenHeight < 760,
+              ),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final compactScroll =
-                        constraints.maxHeight < 470 || textScale > 1.18;
+                        constraints.maxHeight < 425 || textScale > 1.22;
+                    final showBanner = homeCfg.isBannerCurrentlyActive &&
+                        constraints.maxHeight >= 460;
 
                     if (compactScroll) {
                       return SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
                         child: Column(
                           children: [
-                            _buildDateWirdBar(context, wirdToday, wirdGoal),
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              height: 162,
-                              child: _buildPrayerSplitCard(snap, remaining),
+                            if (homeCfg.isBannerCurrentlyActive) ...[
+                              _buildRemoteBanner(homeCfg),
+                              const SizedBox(height: 8),
+                            ],
+                            if (homeCfg.showWirdStrip) ...[
+                              _buildDateWirdBar(context, wirdToday, wirdGoal),
+                              const SizedBox(height: 9),
+                            ],
+                            if (homeCfg.showPrayerCard) ...[
+                              SizedBox(
+                                height: 158,
+                                child: _buildPrayerSplitCard(snap, remaining),
+                              ),
+                              const SizedBox(height: 9),
+                            ],
+                            _buildGridSection(
+                              homeCfg,
+                              scrollableFallback: true,
                             ),
-                            const SizedBox(height: 10),
-                            SizedBox(height: 106, child: _buildBentoRow1()),
-                            const SizedBox(height: 9),
-                            SizedBox(height: 86, child: _buildBentoRow2()),
-                            const SizedBox(height: 9),
-                            SizedBox(height: 98, child: _buildBentoRow3()),
                           ],
                         ),
                       );
                     }
 
                     return Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                      padding: const EdgeInsets.fromLTRB(13, 7, 13, 7),
                       child: Column(
                         children: [
-                          _buildDateWirdBar(context, wirdToday, wirdGoal),
-                          const SizedBox(height: 8),
+                          if (showBanner) ...[
+                            _buildRemoteBanner(homeCfg),
+                            const SizedBox(height: 6),
+                          ],
+                          if (homeCfg.showWirdStrip) ...[
+                            _buildDateWirdBar(context, wirdToday, wirdGoal),
+                            const SizedBox(height: 7),
+                          ],
+                          if (homeCfg.showPrayerCard) ...[
+                            Expanded(
+                              flex: 31,
+                              child: _buildPrayerSplitCard(snap, remaining),
+                            ),
+                            const SizedBox(height: 7),
+                          ],
                           Expanded(
-                            flex: 32,
-                            child: _buildPrayerSplitCard(snap, remaining),
+                            flex: 56,
+                            child: _buildGridSection(
+                              homeCfg,
+                              scrollableFallback: false,
+                            ),
                           ),
-                          const SizedBox(height: 8),
-                          Expanded(flex: 21, child: _buildBentoRow1()),
-                          const SizedBox(height: 7),
-                          Expanded(flex: 16, child: _buildBentoRow2()),
-                          const SizedBox(height: 7),
-                          Expanded(flex: 19, child: _buildBentoRow3()),
                         ],
                       ),
                     );
                   },
                 ),
               ),
-              _buildBottomDock(context),
+              if (homeCfg.showBottomDock) _buildBottomDock(context),
             ],
           ),
         );
@@ -183,7 +231,229 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildCurvedHeader(BuildContext context) {
+  Widget _buildRemoteBanner(HomeRemoteConfig cfg) {
+    return SatinCard(
+      darkAccent: true,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      borderRadius: AthrRadius.md,
+      onTap: () {
+        if (cfg.bannerUrl != null && cfg.bannerUrl!.startsWith('https://')) {
+          launchUrl(
+            Uri.parse(cfg.bannerUrl!),
+            mode: LaunchMode.externalApplication,
+          );
+        } else if (cfg.pinnedKhatmaCode.isNotEmpty) {
+          _open(KhatmaDetail(code: cfg.pinnedKhatmaCode));
+        }
+      },
+      child: Row(
+        children: [
+          const Icon(
+            Icons.auto_awesome_rounded,
+            color: AthrPalette.goldLight,
+            size: 16,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              cfg.bannerBody.isNotEmpty
+                  ? '${cfg.bannerTitle} · ${cfg.bannerBody}'
+                  : cfg.bannerTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AthrPalette.inkDark,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (cfg.bannerUrl != null || cfg.pinnedKhatmaCode.isNotEmpty)
+            const Icon(
+              Icons.chevron_left_rounded,
+              color: AthrPalette.goldLight,
+              size: 18,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGridSection(
+    HomeRemoteConfig homeCfg, {
+    required bool scrollableFallback,
+  }) {
+    final visible = homeCfg.sections.where((s) => s.visible).toList()
+      ..sort((a, b) => a.order.compareTo(b.order));
+    final isDefaultEight = visible.length == 8 &&
+        visible[0].id == 'quran' &&
+        visible[1].id == 'hisn' &&
+        visible[2].id == 'tasbih' &&
+        visible[3].id == 'prayer_times' &&
+        visible[4].id == 'prayer_tracking' &&
+        visible[5].id == 'khatma' &&
+        visible[6].id == 'charity' &&
+        visible[7].id == 'contact';
+
+    if (isDefaultEight) {
+      if (scrollableFallback) {
+        return Column(
+          children: [
+            SizedBox(height: 102, child: _buildBentoRow1(visible)),
+            const SizedBox(height: 8),
+            SizedBox(height: 82, child: _buildBentoRow2(visible)),
+            const SizedBox(height: 8),
+            SizedBox(height: 94, child: _buildBentoRow3(visible)),
+          ],
+        );
+      }
+      return Column(
+        children: [
+          Expanded(flex: 21, child: _buildBentoRow1(visible)),
+          const SizedBox(height: 7),
+          Expanded(flex: 16, child: _buildBentoRow2(visible)),
+          const SizedBox(height: 7),
+          Expanded(flex: 19, child: _buildBentoRow3(visible)),
+        ],
+      );
+    }
+
+    // Dynamic custom arrangement while respecting 3-2-3 luxury proportions
+    final row1 = visible.take(3).toList();
+    final row2 = visible.skip(3).take(2).toList();
+    final row3 = visible.skip(5).toList();
+    return Column(
+      children: [
+        if (row1.isNotEmpty)
+          Expanded(
+            flex: 21,
+            child: _dynamicRow(row1, compactSquare: true),
+          ),
+        if (row2.isNotEmpty) ...[
+          const SizedBox(height: 7),
+          Expanded(
+            flex: 16,
+            child: _dynamicRow(row2, compactSquare: false),
+          ),
+        ],
+        if (row3.isNotEmpty) ...[
+          const SizedBox(height: 7),
+          Expanded(
+            flex: 19,
+            child: _dynamicRow(row3, compactSquare: true),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _dynamicRow(
+    List<HomeSectionConfig> items, {
+    required bool compactSquare,
+  }) {
+    return Row(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: compactSquare
+                ? _bentoSquareTile(
+                    title: items[i].title,
+                    kind: _artworkForId(items[i].id),
+                    darkAccent: items[i].darkAccent,
+                    onTap: () => _openSection(items[i]),
+                  )
+                : _bentoWideTile(
+                    title: items[i].title,
+                    subtitle: items[i].id == 'prayer_tracking'
+                        ? '$_trackedToday/5 اليوم'
+                        : (items[i].subtitle.isNotEmpty
+                            ? items[i].subtitle
+                            : null),
+                    kind: _artworkForId(items[i].id),
+                    onTap: () => _openSection(items[i]),
+                  ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  FeatureArtworkKind _artworkForId(String id) => switch (id) {
+        'quran' => FeatureArtworkKind.quran,
+        'hisn' => FeatureArtworkKind.hisn,
+        'tasbih' => FeatureArtworkKind.tasbih,
+        'prayer_times' => FeatureArtworkKind.prayerTimes,
+        'prayer_tracking' => FeatureArtworkKind.prayerTrack,
+        'khatma' => FeatureArtworkKind.khatma,
+        'charity' => FeatureArtworkKind.charity,
+        _ => FeatureArtworkKind.contact,
+      };
+
+  void _openSection(HomeSectionConfig cfg) {
+    if (cfg.externalUrl != null && cfg.externalUrl!.startsWith('https://')) {
+      launchUrl(
+        Uri.parse(cfg.externalUrl!),
+        mode: LaunchMode.externalApplication,
+      );
+      return;
+    }
+    switch (cfg.id) {
+      case 'quran':
+        _open(const MushafEntryPage());
+      case 'hisn':
+        _open(const HisnPage());
+      case 'tasbih':
+        _open(const TasbihPage());
+      case 'prayer_times':
+        _open(const PrayerPage());
+      case 'prayer_tracking':
+        _open(const PrayerTrackingPage());
+      case 'khatma':
+        _open(const KhatmaPage());
+      case 'charity':
+        _open(const CharityPage());
+      case 'contact':
+        _open(const ContactPage());
+      default:
+        _open(const ContactPage());
+    }
+  }
+
+  Widget _buildCurvedHeader(
+    BuildContext context, {
+    required bool compactHeight,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mem = cloud.memorialConfig;
+    final portraitW = compactHeight ? 68.0 : 76.0;
+    final portraitH = compactHeight ? 82.0 : 94.0;
+
+    Widget buildPortrait() {
+      final path = mem.localPhotoPath;
+      if (path != null && File(path).existsSync()) {
+        return Image.file(
+          File(path),
+          fit: BoxFit.cover,
+          alignment: Alignment.topCenter,
+          errorBuilder: (_, _, _) => Image.asset(
+            'assets/memorial/father_portrait.jpg',
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+          ),
+        );
+      }
+      return Image.asset(
+        'assets/memorial/father_portrait.jpg',
+        fit: BoxFit.cover,
+        alignment: Alignment.topCenter,
+        errorBuilder: (_, _, _) => const Icon(
+          Icons.favorite_border,
+          color: AthrPalette.inkDark,
+        ),
+      );
+    }
+
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -212,7 +482,7 @@ class _HomePageState extends State<HomePage> {
               left: 0,
               right: 0,
               bottom: 0,
-              height: 92,
+              height: 94,
               child: CustomPaint(
                 painter: MosqueSilhouettePainter(
                   color: Colors.black.withValues(alpha: 0.16),
@@ -222,41 +492,61 @@ class _HomePageState extends State<HomePage> {
             SafeArea(
               bottom: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  4,
+                  12,
+                  compactHeight ? 10 : 12,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            _headerCircleButton(
+                              tooltip: 'التنبيهات والأذان',
+                              icon: Icons.notifications_none_rounded,
+                              onTap: () => _open(const NotificationsHubPage()),
+                            ),
+                            if (cloud.unreadInboxCount > 0)
+                              Positioned(
+                                top: 2,
+                                right: 2,
+                                child: Container(
+                                  width: 9,
+                                  height: 9,
+                                  decoration: const BoxDecoration(
+                                    color: AthrPalette.goldLight,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(width: 6),
                         _headerCircleButton(
-                          tooltip: 'التنبيهات والأذان',
-                          icon: Icons.notifications_none_rounded,
-                          onTap: () => _open(const NotificationsHubPage()),
+                          key: const Key('home-theme-toggle'),
+                          tooltip: isDark ? 'الوضع النهاري' : 'الوضع الليلي',
+                          icon: isDark
+                              ? Icons.light_mode_rounded
+                              : Icons.dark_mode_rounded,
+                          onTap: () => _toggleThemeQuick(context),
                         ),
                         const Expanded(
                           child: Center(
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  HeaderCrestEmblem(size: 30),
-                                  Text(
-                                    'أثر لا ينقطع',
-                                    style: TextStyle(
-                                      color: AthrPalette.goldLight,
-                                      fontFamily: 'Amiri',
-                                      fontSize: 25,
-                                      fontWeight: FontWeight.bold,
-                                      height: 1.05,
-                                    ),
-                                  ),
-                                ],
+                              child: AthrWordmark(
+                                compact: true,
+                                showCrest: true,
                               ),
                             ),
                           ),
                         ),
+                        const SizedBox(width: 42),
                         _headerCircleButton(
                           tooltip: 'الإعدادات',
                           icon: Icons.settings_outlined,
@@ -264,204 +554,208 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: AthrPalette.gold.withValues(alpha: 0.42),
+                    SizedBox(height: compactHeight ? 6 : 8),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(22),
+                      onTap: () => _open(const MemorialGate(previewOnly: true)),
+                      child: Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: compactHeight ? 8 : 10,
                         ),
-                      ),
-                      child: Row(
-                        children: [
-                          GestureDetector(
-                            onTap: () => _open(
-                              const MemorialGate(previewOnly: true),
-                            ),
-                            child: Hero(
-                              tag: 'father-portrait',
-                              child: Container(
-                                width: 68,
-                                height: 82,
-                                padding: const EdgeInsets.all(2.5),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(18),
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topRight,
-                                    end: Alignment.bottomLeft,
-                                    colors: [
-                                      AthrPalette.goldLight,
-                                      AthrPalette.goldDark,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.20),
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color: AthrPalette.gold.withValues(alpha: 0.46),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            if (mem.showPhoto) ...[
+                              Hero(
+                                tag: 'father-portrait',
+                                child: Container(
+                                  width: portraitW,
+                                  height: portraitH,
+                                  padding: const EdgeInsets.all(2.5),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(18),
+                                    gradient: const LinearGradient(
+                                      begin: Alignment.topRight,
+                                      end: Alignment.bottomLeft,
+                                      colors: [
+                                        AthrPalette.goldLight,
+                                        AthrPalette.goldDark,
+                                      ],
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: AthrPalette.gold
+                                            .withValues(alpha: 0.22),
+                                        blurRadius: 12,
+                                      ),
                                     ],
                                   ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: AthrPalette.gold
-                                          .withValues(alpha: 0.22),
-                                      blurRadius: 12,
-                                    ),
-                                  ],
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(15.5),
-                                  child: Image.asset(
-                                    'assets/memorial/father_portrait.jpg',
-                                    fit: BoxFit.cover,
-                                    alignment: Alignment.topCenter,
-                                    errorBuilder: (_, _, _) => const Icon(
-                                      Icons.favorite_border,
-                                      color: AthrPalette.inkDark,
-                                    ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(15.5),
+                                    child: buildPortrait(),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'صدقة جارية على روح المغفور له بإذن الله',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: AthrPalette.inkDark
-                                        .withValues(alpha: 0.88),
-                                    fontSize: 10.5,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                InkWell(
-                                  borderRadius: BorderRadius.circular(999),
-                                  onTap: () => _showQuickDuaDialog(context),
-                                  child: const Text(
-                                    'عبدالوكيل عبدالسيد محمد',
+                              const SizedBox(width: 11),
+                            ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    mem.charityLine,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: AthrPalette.goldLight,
-                                      fontFamily: 'Amiri',
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                      height: 1.15,
+                                      color: AthrPalette.inkDark
+                                          .withValues(alpha: 0.90),
+                                      fontSize: 10.8,
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'اللهم اغفر له وارحمه واجعل قبره روضة من رياض الجنة',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: AthrPalette.inkDark
-                                        .withValues(alpha: 0.82),
-                                    fontFamily: 'Amiri',
-                                    fontSize: 11.5,
-                                    height: 1.25,
+                                  const SizedBox(height: 3),
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(999),
+                                    onTap: () => _showQuickDuaDialog(context),
+                                    child: Text(
+                                      mem.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: AthrPalette.goldLight,
+                                        fontFamily: 'Amiri',
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.bold,
+                                        height: 1.15,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    InkWell(
-                                      key: const Key('home-memorial-heart'),
-                                      borderRadius: BorderRadius.circular(999),
-                                      onTap: () {
-                                        if (settings.hapticsEnabled) {
-                                          HapticFeedback.lightImpact();
-                                        }
-                                        setState(() => _homeHeartTaps++);
-                                      },
-                                      child: AnimatedScale(
-                                        scale: _homeHeartTaps.isOdd ? 1.12 : 1.0,
-                                        duration: AthrMotion.duration(
-                                          context,
-                                          AthrDurations.fast,
-                                          userOverride: settings.reduceMotion,
-                                        ),
-                                        curve: Curves.easeOutBack,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: _homeHeartTaps > 0
-                                                ? AthrPalette.gold
-                                                    .withValues(alpha: 0.22)
-                                                : Colors.white
-                                                    .withValues(alpha: 0.08),
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                            border: Border.all(
-                                              color: AthrPalette.goldLight
-                                                  .withValues(alpha: 0.68),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    mem.homePrayer,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: AthrPalette.inkDark
+                                          .withValues(alpha: 0.85),
+                                      fontFamily: 'Amiri',
+                                      fontSize: 11.8,
+                                      height: 1.28,
+                                    ),
+                                  ),
+                                  if (mem.showHeart) ...[
+                                    const SizedBox(height: 5),
+                                    Row(
+                                      children: [
+                                        InkWell(
+                                          key: const Key('home-memorial-heart'),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          onTap: () {
+                                            if (settings.hapticsEnabled) {
+                                              HapticFeedback.lightImpact();
+                                            }
+                                            setState(() => _homeHeartTaps++);
+                                          },
+                                          child: AnimatedScale(
+                                            scale: _homeHeartTaps.isOdd
+                                                ? 1.12
+                                                : 1.0,
+                                            duration: AthrMotion.duration(
+                                              context,
+                                              AthrDurations.fast,
+                                              userOverride:
+                                                  settings.reduceMotion,
                                             ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                _homeHeartTaps > 0
-                                                    ? Icons.favorite_rounded
-                                                    : Icons
-                                                        .favorite_border_rounded,
-                                                color: AthrPalette.goldLight,
-                                                size: 14,
+                                            curve: Curves.easeOutBack,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 3.5,
                                               ),
-                                              const SizedBox(width: 5),
-                                              AnimatedSwitcher(
-                                                duration: AthrMotion.duration(
-                                                  context,
-                                                  AthrDurations.fast,
-                                                  userOverride:
-                                                      settings.reduceMotion,
+                                              decoration: BoxDecoration(
+                                                color: _homeHeartTaps > 0
+                                                    ? AthrPalette.gold
+                                                        .withValues(alpha: 0.24)
+                                                    : Colors.white
+                                                        .withValues(alpha: 0.08),
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                border: Border.all(
+                                                  color: AthrPalette.goldLight
+                                                      .withValues(alpha: 0.72),
                                                 ),
-                                                child: Text(
-                                                  _homeHeartTaps > 0
-                                                      ? 'اللهم ارحمه'
-                                                      : 'ادعُ له',
-                                                  key: ValueKey(
-                                                    _homeHeartTaps > 0,
-                                                  ),
-                                                  style: const TextStyle(
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    _homeHeartTaps > 0
+                                                        ? Icons.favorite_rounded
+                                                        : Icons
+                                                            .favorite_border_rounded,
                                                     color:
                                                         AthrPalette.goldLight,
-                                                    fontSize: 10.5,
-                                                    fontWeight: FontWeight.bold,
+                                                    size: 14,
                                                   ),
-                                                ),
+                                                  const SizedBox(width: 5),
+                                                  AnimatedSwitcher(
+                                                    duration:
+                                                        AthrMotion.duration(
+                                                      context,
+                                                      AthrDurations.fast,
+                                                      userOverride:
+                                                          settings.reduceMotion,
+                                                    ),
+                                                    child: Text(
+                                                      _homeHeartTaps > 0
+                                                          ? mem.heartButtonText
+                                                          : 'ادعُ له',
+                                                      key: ValueKey(
+                                                        _homeHeartTaps > 0,
+                                                      ),
+                                                      style: const TextStyle(
+                                                        color: AthrPalette
+                                                            .goldLight,
+                                                        fontSize: 10.5,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
-                                            ],
+                                            ),
                                           ),
                                         ),
-                                      ),
+                                        if (_homeHeartTaps > 0) ...[
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            '($_homeHeartTaps)',
+                                            style: TextStyle(
+                                              color: AthrPalette.goldLight
+                                                  .withValues(alpha: 0.85),
+                                              fontSize: 10,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
-                                    if (_homeHeartTaps > 0) ...[
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        '($_homeHeartTaps)',
-                                        style: TextStyle(
-                                          color: AthrPalette.goldLight
-                                              .withValues(alpha: 0.8),
-                                          fontSize: 10,
-                                        ),
-                                      ),
-                                    ],
                                   ],
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -475,6 +769,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _headerCircleButton({
+    Key? key,
     required String tooltip,
     required IconData icon,
     required VoidCallback onTap,
@@ -482,6 +777,7 @@ class _HomePageState extends State<HomePage> {
     return Tooltip(
       message: tooltip,
       child: Material(
+        key: key,
         color: Colors.white.withValues(alpha: 0.08),
         shape: CircleBorder(
           side: BorderSide(
@@ -492,8 +788,8 @@ class _HomePageState extends State<HomePage> {
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(9),
-            child: Icon(icon, color: AthrPalette.goldLight, size: 20),
+            padding: const EdgeInsets.all(8.5),
+            child: Icon(icon, color: AthrPalette.goldLight, size: 19),
           ),
         ),
       ),
@@ -505,6 +801,7 @@ class _HomePageState extends State<HomePage> {
     int wirdToday,
     int wirdGoal,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final hijri = HijriDate.formatHijri(
       _now,
       adjustment: settings.hijriAdjustment,
@@ -512,14 +809,14 @@ class _HomePageState extends State<HomePage> {
     final greg = HijriDate.formatGregorian(_now);
 
     return SatinCard(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       borderRadius: AthrRadius.pill,
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.calendar_month_outlined,
-            color: AthrPalette.petroleum,
-            size: 20,
+            color: isDark ? AthrPalette.goldLight : AthrPalette.petroleum,
+            size: 19,
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -527,23 +824,57 @@ class _HomePageState extends State<HomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  hijri,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11.5,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    hijri,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11.5,
+                    ),
                   ),
                 ),
-                Text(
-                  '$greg · ورد اليوم $wirdToday/$wirdGoal',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(fontSize: 10.5),
+                const SizedBox(height: 1),
+                Row(
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          greg,
+                          maxLines: 1,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(fontSize: 10.5),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AthrPalette.gold.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '$wirdToday/$wirdGoal',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                          color: isDark
+                              ? AthrPalette.goldLight
+                              : AthrPalette.petroleumDeep,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -555,24 +886,23 @@ class _HomePageState extends State<HomePage> {
             child: InkWell(
               borderRadius: BorderRadius.circular(AthrRadius.pill),
               onTap: () => _open(const MushafReader(resume: true)),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
+                  children: [
                     Icon(
                       Icons.auto_stories_rounded,
                       color: AthrPalette.goldLight,
                       size: 16,
                     ),
-                    SizedBox(width: 6),
+                    SizedBox(width: 5),
                     Text(
                       'وردك اليوم',
                       style: TextStyle(
                         color: AthrPalette.inkDark,
                         fontWeight: FontWeight.bold,
-                        fontSize: 12.5,
+                        fontSize: 12,
                       ),
                     ),
                   ],
@@ -598,11 +928,10 @@ class _HomePageState extends State<HomePage> {
       onTap: () => _open(const PrayerPage()),
       child: Row(
         children: [
-          // Right side in RTL: 6 compact prayer rows
           Expanded(
             flex: 11,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: entries.isEmpty
@@ -612,20 +941,27 @@ class _HomePageState extends State<HomePage> {
                         return Flexible(
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
+                              horizontal: 7,
+                              vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
                               color: isNext
                                   ? AthrPalette.petroleum
                                   : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(9),
+                              border: isNext && isDark
+                                  ? Border.all(
+                                      color: AthrPalette.gold
+                                          .withValues(alpha: 0.45),
+                                      width: 0.8,
+                                    )
+                                  : null,
                             ),
                             child: Row(
                               children: [
                                 Icon(
                                   _prayerMiniIcon(e.$1),
-                                  size: 13,
+                                  size: 12.5,
                                   color: isNext
                                       ? AthrPalette.goldLight
                                       : (isDark
@@ -639,7 +975,7 @@ class _HomePageState extends State<HomePage> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 11.5,
+                                      fontSize: 11,
                                       fontWeight: isNext
                                           ? FontWeight.bold
                                           : FontWeight.w600,
@@ -652,7 +988,7 @@ class _HomePageState extends State<HomePage> {
                                 Text(
                                   _formatClock(e.$2),
                                   style: TextStyle(
-                                    fontSize: 11.5,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                     color: isNext
                                         ? AthrPalette.goldLight
@@ -670,8 +1006,6 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
-
-          // Left side in RTL: Atmospheric Mosque + Next Prayer + Countdown
           Expanded(
             flex: 10,
             child: ClipRRect(
@@ -693,7 +1027,7 @@ class _HomePageState extends State<HomePage> {
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      height: 82,
+                      height: 80,
                       child: CustomPaint(
                         painter: MosqueSilhouettePainter(
                           color: Colors.black.withValues(alpha: 0.28),
@@ -709,7 +1043,6 @@ class _HomePageState extends State<HomePage> {
                           fit: BoxFit.scaleDown,
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               const Text(
                                 'الصلاة القادمة',
@@ -729,7 +1062,7 @@ class _HomePageState extends State<HomePage> {
                                   height: 1.05,
                                 ),
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 5),
                               Text(
                                 'الوقت المتبقي',
                                 style: TextStyle(
@@ -772,30 +1105,35 @@ class _HomePageState extends State<HomePage> {
         _ => Icons.nightlight_round,
       };
 
-  Widget _buildBentoRow1() {
+  Widget _buildBentoRow1(List<HomeSectionConfig> visible) {
+    final s0 = visible[0];
+    final s1 = visible[1];
+    final s2 = visible[2];
     return Row(
       children: [
         Expanded(
           child: _bentoSquareTile(
-            title: 'القرآن الكريم',
+            title: s0.title,
             kind: FeatureArtworkKind.quran,
+            darkAccent: s0.darkAccent,
             onTap: () => _open(const MushafEntryPage()),
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: _bentoSquareTile(
-            title: 'حصن المسلم',
+            title: s1.title,
             kind: FeatureArtworkKind.hisn,
+            darkAccent: s1.darkAccent,
             onTap: () => _open(const HisnPage()),
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: _bentoSquareTile(
-            title: 'السبحة الإلكترونية',
+            title: s2.title,
             kind: FeatureArtworkKind.tasbih,
-            darkAccent: true,
+            darkAccent: s2.darkAccent,
             onTap: () => _open(const TasbihPage()),
           ),
         ),
@@ -803,12 +1141,14 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildBentoRow2() {
+  Widget _buildBentoRow2(List<HomeSectionConfig> visible) {
+    final s3 = visible[3];
+    final s4 = visible[4];
     return Row(
       children: [
         Expanded(
           child: _bentoWideTile(
-            title: 'مواقيت الصلاة',
+            title: s3.title,
             kind: FeatureArtworkKind.prayerTimes,
             onTap: () => _open(const PrayerPage()),
           ),
@@ -816,7 +1156,7 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(width: 8),
         Expanded(
           child: _bentoWideTile(
-            title: 'متابعة الصلاة',
+            title: s4.title,
             subtitle: '$_trackedToday/5 اليوم',
             kind: FeatureArtworkKind.prayerTrack,
             onTap: () => _open(const PrayerTrackingPage()),
@@ -826,12 +1166,15 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildBentoRow3() {
+  Widget _buildBentoRow3(List<HomeSectionConfig> visible) {
+    final s5 = visible[5];
+    final s6 = visible[6];
+    final s7 = visible[7];
     return Row(
       children: [
         Expanded(
           child: _bentoSquareTile(
-            title: 'الختمات الجماعية',
+            title: s5.title,
             kind: FeatureArtworkKind.khatma,
             onTap: () => _open(const KhatmaPage()),
           ),
@@ -839,7 +1182,7 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(width: 8),
         Expanded(
           child: _bentoSquareTile(
-            title: 'فك كرب',
+            title: s6.title,
             kind: FeatureArtworkKind.charity,
             onTap: () => _open(const CharityPage()),
           ),
@@ -847,7 +1190,7 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(width: 8),
         Expanded(
           child: _bentoSquareTile(
-            title: 'تواصل معنا',
+            title: s7.title,
             kind: FeatureArtworkKind.contact,
             onTap: () => _open(const ContactPage()),
           ),
@@ -864,7 +1207,7 @@ class _HomePageState extends State<HomePage> {
   }) {
     return SatinCard(
       darkAccent: darkAccent,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
       onTap: onTap,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -906,7 +1249,7 @@ class _HomePageState extends State<HomePage> {
     required VoidCallback onTap,
   }) {
     return SatinCard(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       onTap: onTap,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1077,13 +1420,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _showQuickDuaDialog(BuildContext context) {
+    final mem = cloud.memorialConfig;
     return showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('دعوة من القلب'),
-        content: const Text(
-          'اللهم اغفر لعبدك عبدالوكيل عبدالسيد محمد وارحمه وعافه واعف عنه وأكرم نزله ووسع مدخله واجعل قبره روضة من رياض الجنة.',
-          style: TextStyle(fontFamily: 'Amiri', fontSize: 18, height: 1.65),
+        content: Text(
+          'اللهم اغفر لعبدك ${mem.name} وارحمه وعافه واعف عنه وأكرم نزله ووسع مدخله واجعل قبره روضة من رياض الجنة.',
+          style: const TextStyle(fontFamily: 'Amiri', fontSize: 18, height: 1.65),
         ),
         actions: [
           FilledButton(
@@ -1138,13 +1482,13 @@ class _HomePageState extends State<HomePage> {
               ),
               _moreItem(
                 ctx,
-                'تشخيص الأذان والتنبيهات',
+                'جاهزية التنبيهات والأذان',
                 Icons.health_and_safety_outlined,
                 const NotificationsHubPage(initialTab: 2),
               ),
               _moreItem(
                 ctx,
-                'لوحة الإدارة',
+                'لوحة الإدارة السحابية',
                 Icons.admin_panel_settings_outlined,
                 const AdminPage(),
               ),
