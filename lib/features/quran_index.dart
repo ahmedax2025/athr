@@ -302,112 +302,184 @@ class _QuranIndexPageState extends State<QuranIndexPage>
         ),
         const SizedBox(height: 4),
         Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: 1.24,
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AthrPalette.gold.withValues(alpha: 0.45),
+                width: 1,
+              ),
             ),
-            itemCount: surahs.length,
-            itemBuilder: (context, i) {
-              final s = surahs[i];
-              final isCurrent = s.number == lastSurah;
-              return SatinCard(
-                darkAccent: isCurrent,
-                padding: const EdgeInsets.all(11),
-                onTap: () => _openPage(s.page),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _SurahOctagonBadge(number: s.number),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: s.isMakkah
-                                ? AthrPalette.gold.withValues(alpha: 0.16)
-                                : AthrPalette.petroleum.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            s.place,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.bold,
-                              color: isCurrent
-                                  ? AthrPalette.goldLight
-                                  : null,
+            clipBehavior: Clip.antiAlias,
+            child: ListView.separated(
+              itemCount: surahs.length,
+              separatorBuilder: (_, _) => Divider(
+                height: 1,
+                thickness: 0.8,
+                color: AthrPalette.gold.withValues(alpha: 0.28),
+              ),
+              itemBuilder: (context, i) {
+                final s = surahs[i];
+                final isCurrent = s.number == lastSurah;
+                final isDark = Theme.of(context).brightness == Brightness.dark;
+                final rowBg = isCurrent
+                    ? (isDark
+                        ? AthrPalette.petroleumMid
+                        : const Color(0xFFE7DEC9))
+                    : (i.isEven
+                        ? (isDark
+                            ? AthrPalette.surfaceDark
+                            : AthrPalette.paperLight)
+                        : (isDark
+                            ? AthrPalette.canvasDark
+                            : const Color(0xFFEEE6D6)));
+                const sideBg = AthrPalette.petroleumDeep;
+
+                return Material(
+                  color: rowBg,
+                  child: InkWell(
+                    onTap: () => _openPage(s.page),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Right dark strip: Surah number
+                          Container(
+                            width: 46,
+                            color: isCurrent
+                                ? AthrPalette.petroleum
+                                : sideBg,
+                            alignment: Alignment.center,
+                            child: Text(
+                              '${s.number}',
+                              style: TextStyle(
+                                color: isCurrent
+                                    ? AthrPalette.goldLight
+                                    : Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14.5,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const Spacer(),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        'سورة ${s.name}',
-                        style: TextStyle(
-                          fontFamily: 'Amiri',
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: isCurrent ? AthrPalette.goldLight : null,
-                        ),
+                          // Center: Surah Name (Amiri)
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  'سورة ${s.name}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: 'Amiri',
+                                    fontSize: 23,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? (isCurrent
+                                            ? AthrPalette.goldLight
+                                            : AthrPalette.inkDark)
+                                        : AthrPalette.inkLight,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          // Verses count ("آياتها\n42")
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 6,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  'آياتها',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: isDark
+                                        ? AthrPalette.inkMutedDark
+                                        : AthrPalette.inkMutedLight,
+                                  ),
+                                ),
+                                Text(
+                                  '${s.count}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? AthrPalette.inkDark
+                                        : AthrPalette.inkLight,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          // Makki (Kaaba) / Madani (Nabawi Dome) icon + label
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                CustomPaint(
+                                  size: const Size(22, 22),
+                                  painter: _RevelationPlacePainter(
+                                    isMakkah: s.isMakkah,
+                                    isDark: isDark,
+                                  ),
+                                ),
+                                Text(
+                                  s.place,
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    color: isDark
+                                        ? AthrPalette.inkMutedDark
+                                        : AthrPalette.inkMutedLight,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          // Left dark strip: Page number
+                          Container(
+                            width: 50,
+                            color: isCurrent
+                                ? AthrPalette.petroleum
+                                : sideBg,
+                            alignment: Alignment.center,
+                            child: Text(
+                              '${s.page}',
+                              style: TextStyle(
+                                color: isCurrent
+                                    ? AthrPalette.goldLight
+                                    : Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14.5,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const Spacer(),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${s.count} آية',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: isCurrent
-                                ? AthrPalette.inkDark.withValues(alpha: 0.84)
-                                : null,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isCurrent
-                                ? AthrPalette.goldLight.withValues(alpha: 0.18)
-                                : AthrPalette.gold.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: AthrPalette.gold.withValues(alpha: 0.28),
-                              width: 0.8,
-                            ),
-                          ),
-                          child: Text(
-                            'ص ${s.page}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: isCurrent
-                                  ? AthrPalette.goldLight
-                                  : AthrPalette.goldDark,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            },
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ],
@@ -825,4 +897,67 @@ class _OctagonStarPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _OctagonStarPainter oldDelegate) =>
       oldDelegate.completed != completed;
+}
+
+class _RevelationPlacePainter extends CustomPainter {
+  const _RevelationPlacePainter({
+    required this.isMakkah,
+    required this.isDark,
+  });
+
+  final bool isMakkah;
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    if (isMakkah) {
+      // Kaaba cube with gold Kiswah band
+      final body = Paint()..color = const Color(0xFF1A1E20);
+      final gold = Paint()..color = AthrPalette.gold;
+      final border = Paint()
+        ..color = isDark ? AthrPalette.goldLight : const Color(0xFF3A3A3A)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0;
+
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.14, h * 0.16, w * 0.72, h * 0.70),
+        const Radius.circular(2.5),
+      );
+      canvas.drawRRect(rect, body);
+      canvas.drawRRect(rect, border);
+      canvas.drawRect(
+        Rect.fromLTWH(w * 0.14, h * 0.30, w * 0.72, h * 0.13),
+        gold,
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(w * 0.44, h * 0.56, w * 0.12, h * 0.28),
+        gold,
+      );
+    } else {
+      // Green Dome of Al-Masjid an-Nabawi
+      final dome = Paint()..color = const Color(0xFF2B6F5B);
+      final base = Paint()..color = AthrPalette.petroleum;
+      final gold = Paint()..color = AthrPalette.gold;
+
+      final domePath = Path()
+        ..moveTo(w * 0.18, h * 0.58)
+        ..quadraticBezierTo(w * 0.50, h * 0.08, w * 0.82, h * 0.58)
+        ..close();
+      canvas.drawPath(domePath, dome);
+      canvas.drawCircle(Offset(w * 0.50, h * 0.14), w * 0.055, gold);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.14, h * 0.58, w * 0.72, h * 0.28),
+          const Radius.circular(2),
+        ),
+        base,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RevelationPlacePainter oldDelegate) =>
+      oldDelegate.isMakkah != isMakkah || oldDelegate.isDark != isDark;
 }
