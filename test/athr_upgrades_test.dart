@@ -138,7 +138,6 @@ void main() {
         const Size(412, 915),
       ]) {
         SharedPreferences.setMockInitialValues({
-          'show_memorial': false,
           'app_theme_mode': mode.name,
         });
         await AppSettingsController.instance.load();
@@ -149,7 +148,17 @@ void main() {
           tester.view.resetDevicePixelRatio();
         });
 
-        await tester.pumpWidget(const AthrApp());
+        await tester.pumpWidget(
+          MaterialApp(
+            themeMode: mode,
+            theme: AthrTheme.light(),
+            darkTheme: AthrTheme.dark(),
+            home: const Directionality(
+              textDirection: TextDirection.rtl,
+              child: HomePage(),
+            ),
+          ),
+        );
         await tester.pumpAndSettle();
         expect(find.text('عبدالوكيل عبدالسيد محمد'), findsOneWidget);
         expect(find.text('وردك اليوم'), findsOneWidget);

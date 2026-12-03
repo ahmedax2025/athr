@@ -193,6 +193,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
   DateTime _now = DateTime.now();
   Timer? _timer;
   PrayerJournal? _journal;
+  bool _locatingGps = false;
 
   @override
   void initState() {
@@ -305,6 +306,170 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
     await _loadPreferences();
   }
 
+  Future<void> _selectCityInPage(String city) async {
+    final point = cities[city];
+    if (point == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('prayer_city', city);
+    await prefs.remove('prayer_lat');
+    await prefs.remove('prayer_lng');
+    await prefs.remove('prayer_city_label');
+    if (mounted) {
+      setState(() {
+        _selectedCity = city;
+        _gpsLabel = null;
+        _usingDefaultCity = false;
+      });
+    }
+    _calculate(Coordinates(point.$1, point.$2));
+    if (mounted) showAthrSnack(context, 'تم تحديث المواقيت لمدينة $city');
+  }
+
+  Future<void> _detectGpsInPage() async {
+    if (_locatingGps) return;
+    setState(() => _locatingGps = true);
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        if (mounted) {
+          showAthrSnack(
+            context,
+            'اسمح بالوصول للموقع من إعدادات الهاتف لتحديث المواقيت تلقائيًا',
+          );
+        }
+        return;
+      }
+      final location = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
+      final resolved = await PlatformBridge.reverseGeocodeCity(
+        location.latitude,
+        location.longitude,
+      );
+      final label = resolved ??
+          '${location.latitude.toStringAsFixed(2)}°، ${location.longitude.toStringAsFixed(2)}°';
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('prayer_city');
+      await prefs.setDouble('prayer_lat', location.latitude);
+      await prefs.setDouble('prayer_lng', location.longitude);
+      await prefs.setString('prayer_city_label', label);
+      if (mounted) {
+        setState(() {
+          _selectedCity = null;
+          _gpsLabel = label;
+          _usingDefaultCity = false;
+        });
+      }
+      _calculate(Coordinates(location.latitude, location.longitude));
+      if (mounted) showAthrSnack(context, 'تم تحديد موقعك: $label');
+    } catch (e) {
+      if (mounted) showAthrSnack(context, 'تعذر تحديد الموقع: $e');
+    } finally {
+      if (mounted) setState(() => _locatingGps = false);
+    }
+  }
+
+  Future<void> _showCityPickerSheet(BuildContext context) async {
+    var query = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final filtered = cities.keys
+              .where((c) => query.isEmpty || c.contains(query))
+              .toList();
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.72,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'اختر المدينة أو حدّد موقعك تلقائيًا',
+                      style: TextStyle(
+                        fontFamily: 'Amiri',
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _detectGpsInPage();
+                      },
+                      icon: const Icon(Icons.my_location_rounded),
+                      label: const Text('تحديد الموقع تلقائيًا عبر GPS'),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        prefixIcon: Icon(Icons.search_rounded),
+                        hintText: 'ابحث عن مدينة...',
+                      ),
+                      onChanged: (v) => setSheetState(() => query = v.trim()),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (_, idx) {
+                          final city = filtered[idx];
+                          final selected =
+                              !_usingDefaultCity && _selectedCity == city;
+                          return ListTile(
+                            dense: true,
+                            leading: Icon(
+                              Icons.location_city_outlined,
+                              color: selected
+                                  ? AthrPalette.goldDark
+                                  : AthrPalette.petroleum,
+                            ),
+                            title: Text(
+                              city,
+                              style: TextStyle(
+                                fontWeight: selected
+                                    ? FontWeight.bold
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            trailing: selected
+                                ? const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: AthrPalette.success,
+                                  )
+                                : null,
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              _selectCityInPage(city);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   double _nextPrayerProgress(
     List<(String, DateTime)> entries,
     DateTime? nextTime,
@@ -407,164 +572,225 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Compact Hero Next Prayer Card with Mosque Silhouette & Elapsed Bar
-              ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topRight,
-                      end: Alignment.bottomLeft,
-                      colors: [
-                        AthrPalette.petroleumMid,
-                        AthrPalette.petroleum,
-                        AthrPalette.petroleumDeep,
-                      ],
-                    ),
-                    border: Border.all(
-                      color: AthrPalette.gold.withValues(alpha: 0.72),
-                      width: 1.2,
-                    ),
-                    borderRadius: BorderRadius.circular(24),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale =
+                MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
+            final compactScroll =
+                constraints.maxHeight < 500 || textScale > 1.25;
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+
+            final heroCard = ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: [
+                      AthrPalette.petroleumMid,
+                      AthrPalette.petroleum,
+                      AthrPalette.petroleumDeep,
+                    ],
                   ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: 82,
-                        child: CustomPaint(
-                          painter: MosqueSilhouettePainter(
-                            color: Colors.black.withValues(alpha: 0.22),
-                            accentColor:
-                                AthrPalette.goldLight.withValues(alpha: 0.5),
-                          ),
+                  border: Border.all(
+                    color: AthrPalette.gold.withValues(alpha: 0.72),
+                    width: 1.2,
+                  ),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Stack(
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: 82,
+                      child: CustomPaint(
+                        painter: MosqueSilhouettePainter(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          accentColor:
+                              AthrPalette.goldLight.withValues(alpha: 0.5),
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                        child: Column(
-                          children: [
-                            InkWell(
-                              onTap: _openCalculationSettings,
-                              borderRadius: BorderRadius.circular(20),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.16),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                child: InkWell(
+                                  onTap: () => _showCityPickerSheet(context),
                                   borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: AthrPalette.goldLight
-                                        .withValues(alpha: 0.28),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: AthrPalette.goldLight
+                                            .withValues(alpha: 0.34),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.location_on_outlined,
+                                          color: AthrPalette.goldLight,
+                                          size: 16,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Flexible(
+                                          child: Text(
+                                            locationDisplay,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: AthrPalette.inkDark,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12.2,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          color: AthrPalette.goldLight
+                                              .withValues(alpha: 0.9),
+                                          size: 16,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.location_on_outlined,
-                                      color: AthrPalette.goldLight,
-                                      size: 16,
+                              ),
+                              const SizedBox(width: 6),
+                              Tooltip(
+                                message: 'تحديث الموقع عبر GPS',
+                                child: Material(
+                                  color: Colors.black.withValues(alpha: 0.20),
+                                  shape: CircleBorder(
+                                    side: BorderSide(
+                                      color: AthrPalette.goldLight
+                                          .withValues(alpha: 0.42),
                                     ),
-                                    const SizedBox(width: 5),
-                                    Flexible(
+                                  ),
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap:
+                                        _locatingGps ? null : _detectGpsInPage,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(6.5),
+                                      child: _locatingGps
+                                          ? const SizedBox(
+                                              width: 15,
+                                              height: 15,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: AthrPalette.goldLight,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.my_location_rounded,
+                                              color: AthrPalette.goldLight,
+                                              size: 15,
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            '${HijriDate.formatHijri(_now, adjustment: settings.hijriAdjustment)} · ${HijriDate.formatGregorian(_now)}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: AthrPalette.inkDark.withValues(alpha: 0.84),
+                              fontSize: 11.2,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'الصلاة القادمة',
+                                      style: TextStyle(
+                                        color: AthrPalette.goldLight,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
                                       child: Text(
-                                        locationDisplay,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                        nextName,
                                         style: const TextStyle(
                                           color: AthrPalette.inkDark,
+                                          fontFamily: 'Amiri',
+                                          fontSize: 29,
+                                          height: 1.05,
                                           fontWeight: FontWeight.bold,
-                                          fontSize: 12.5,
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.edit_location_alt_outlined,
-                                      color: AthrPalette.goldLight
-                                          .withValues(alpha: 0.85),
-                                      size: 14,
-                                    ),
+                                    if (nextTime != null)
+                                      Text(
+                                        _format(nextTime),
+                                        style: const TextStyle(
+                                          color: AthrPalette.goldLight,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              '${HijriDate.formatHijri(_now, adjustment: settings.hijriAdjustment)} · ${HijriDate.formatGregorian(_now)}',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AthrPalette.inkDark
-                                    .withValues(alpha: 0.82),
-                                fontSize: 11.5,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'الصلاة القادمة',
-                                        style: TextStyle(
-                                          color: AthrPalette.goldLight,
-                                          fontSize: 12,
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            Colors.black.withValues(alpha: 0.28),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: AthrPalette.goldLight
+                                              .withValues(alpha: 0.45),
+                                          width: 0.8,
                                         ),
                                       ),
-                                      FittedBox(
+                                      child: FittedBox(
                                         fit: BoxFit.scaleDown,
-                                        alignment: AlignmentDirectional.centerStart,
-                                        child: Text(
-                                          nextName,
-                                          style: const TextStyle(
-                                            color: AthrPalette.inkDark,
-                                            fontFamily: 'Amiri',
-                                            fontSize: 30,
-                                            height: 1.05,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                      if (nextTime != null)
-                                        Text(
-                                          _format(nextTime),
-                                          style: const TextStyle(
-                                            color: AthrPalette.goldLight,
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: AlignmentDirectional.centerEnd,
+                                        alignment:
+                                            AlignmentDirectional.centerEnd,
                                         child: Text(
                                           countdown,
                                           textDirection: TextDirection.ltr,
                                           style: const TextStyle(
                                             color: AthrPalette.goldLight,
-                                            fontSize: 28,
+                                            fontSize: 26,
                                             fontWeight: FontWeight.bold,
                                             fontFeatures: [
                                               FontFeature.tabularFigures(),
@@ -573,210 +799,297 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
                                           ),
                                         ),
                                       ),
-                                      const Text(
-                                        'المتبقي على الأذان',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: AthrPalette.inkDark,
-                                          fontSize: 11.5,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: TweenAnimationBuilder<double>(
-                                tween: Tween(begin: 0, end: progress),
-                                duration: const Duration(milliseconds: 500),
-                                builder: (ctx, val, child) => LinearProgressIndicator(
-                                  value: val,
-                                  minHeight: 5.5,
-                                  backgroundColor:
-                                      Colors.white.withValues(alpha: 0.14),
-                                  valueColor: const AlwaysStoppedAnimation(
-                                    AthrPalette.goldLight,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              // Today's Prayer List Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'مواقيت اليوم',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'Amiri',
-                        fontSize: 21,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: _openCalculationSettings,
-                        icon: const Icon(Icons.tune_rounded, size: 17),
-                        label: const Text('الحساب', style: TextStyle(fontSize: 12.5)),
-                      ),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: () => _showUpcomingDaysSheet(context),
-                        icon: const Icon(Icons.calendar_view_week_outlined,
-                            size: 17),
-                        label: const Text('الأيام', style: TextStyle(fontSize: 12.5)),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-
-              for (final item in entries) ...[
-                Builder(
-                  builder: (context) {
-                    final isNext = item.$1 == upcoming?.$1;
-                    final isSunrise = item.$1 == 'الشروق';
-                    final done = !isSunrise &&
-                        (_journal?.completed(_now, item.$1) ?? false);
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: SatinCard(
-                        darkAccent: isNext,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 9,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              icons[item.$1],
-                              size: 22,
-                              color: isNext
-                                  ? AthrPalette.goldLight
-                                  : AthrPalette.petroleum,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      item.$1,
+                                    ),
+                                    const SizedBox(height: 3),
+                                    const Text(
+                                      'المتبقي على الأذان',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontFamily: 'Amiri',
-                                        fontSize: 19,
-                                        fontWeight: FontWeight.bold,
-                                        color: isNext ? AthrPalette.inkDark : null,
-                                      ),
-                                    ),
-                                  ),
-                                  if (isNext) ...[
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 1,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AthrPalette.goldLight
-                                            .withValues(alpha: 0.16),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: const Text(
-                                        'القادمة',
-                                        style: TextStyle(
-                                          color: AthrPalette.goldLight,
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                                        color: AthrPalette.inkDark,
+                                        fontSize: 11.2,
                                       ),
                                     ),
                                   ],
-                                ],
-                              ),
-                            ),
-                            Text(
-                              _format(item.$2),
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: isNext ? AthrPalette.goldLight : null,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                            if (!isSunrise) ...[
-                              const SizedBox(width: 6),
-                              InkWell(
-                                borderRadius: BorderRadius.circular(20),
-                                onTap: _journal == null
-                                    ? null
-                                    : () async {
-                                        await _journal!.setCompleted(
-                                          _now,
-                                          item.$1,
-                                          !done,
-                                        );
-                                        if (mounted) setState(() {});
-                                      },
-                                child: Padding(
-                                  padding: const EdgeInsets.all(4),
-                                  child: Icon(
-                                    done
-                                        ? Icons.check_circle_rounded
-                                        : Icons.radio_button_unchecked_rounded,
-                                    size: 22,
-                                    color: done
-                                        ? (isNext
-                                            ? AthrPalette.goldLight
-                                            : AthrPalette.success)
-                                        : (isNext
-                                            ? AthrPalette.inkDark
-                                                .withValues(alpha: 0.7)
-                                            : AthrPalette.inkMutedLight),
-                                  ),
                                 ),
                               ),
                             ],
-                          ],
-                        ),
+                          ),
+                          const SizedBox(height: 9),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: TweenAnimationBuilder<double>(
+                              tween: Tween(begin: 0, end: progress),
+                              duration: const Duration(milliseconds: 500),
+                              builder: (ctx, val, child) =>
+                                  LinearProgressIndicator(
+                                value: val,
+                                minHeight: 5.5,
+                                backgroundColor:
+                                    Colors.white.withValues(alpha: 0.14),
+                                valueColor: const AlwaysStoppedAnimation(
+                                  AthrPalette.goldLight,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    );
-                  },
+                    ),
+                  ],
+                ),
+              ),
+            );
+
+            final listHeader = Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Expanded(
+                  child: Text(
+                    'مواقيت اليوم',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Amiri',
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: _openCalculationSettings,
+                      icon: const Icon(Icons.tune_rounded, size: 17),
+                      label: const Text('الحساب', style: TextStyle(fontSize: 12.5)),
+                    ),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => _showUpcomingDaysSheet(context),
+                      icon: const Icon(
+                        Icons.calendar_view_week_outlined,
+                        size: 17,
+                      ),
+                      label: const Text('الأيام', style: TextStyle(fontSize: 12.5)),
+                    ),
+                  ],
                 ),
               ],
-            ],
-          ),
+            );
+
+            Widget buildPrayerRow((String, DateTime) item) {
+              final isNext = item.$1 == upcoming?.$1;
+              final isSunrise = item.$1 == 'الشروق';
+              final done =
+                  !isSunrise && (_journal?.completed(_now, item.$1) ?? false);
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+                decoration: BoxDecoration(
+                  gradient: isNext
+                      ? const LinearGradient(
+                          begin: Alignment.centerRight,
+                          end: Alignment.centerLeft,
+                          colors: [
+                            AthrPalette.petroleumMid,
+                            AthrPalette.petroleumDeep,
+                          ],
+                        )
+                      : null,
+                  borderRadius: BorderRadius.circular(15),
+                  border: isNext
+                      ? Border.all(
+                          color: AthrPalette.goldLight.withValues(alpha: 0.55),
+                          width: 1,
+                        )
+                      : null,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: isNext
+                            ? AthrPalette.goldLight.withValues(alpha: 0.16)
+                            : (isDark
+                                ? Colors.white.withValues(alpha: 0.06)
+                                : AthrPalette.petroleum.withValues(alpha: 0.08)),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        icons[item.$1],
+                        size: 19,
+                        color: isNext
+                            ? AthrPalette.goldLight
+                            : (isDark
+                                ? AthrPalette.goldLight
+                                : AthrPalette.petroleum),
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              item.$1,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'Amiri',
+                                fontSize: 19,
+                                fontWeight: FontWeight.bold,
+                                color: isNext ? AthrPalette.inkDark : null,
+                              ),
+                            ),
+                          ),
+                          if (isNext) ...[
+                            const SizedBox(width: 7),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 1.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AthrPalette.goldLight
+                                    .withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: AthrPalette.goldLight
+                                      .withValues(alpha: 0.45),
+                                  width: 0.7,
+                                ),
+                              ),
+                              child: const Text(
+                                'القادمة',
+                                style: TextStyle(
+                                  color: AthrPalette.goldLight,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Text(
+                      _format(item.$2),
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.bold,
+                        color: isNext ? AthrPalette.goldLight : null,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    if (!isSunrise) ...[
+                      const SizedBox(width: 8),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(20),
+                        onTap: _journal == null
+                            ? null
+                            : () async {
+                                await _journal!.setCompleted(
+                                  _now,
+                                  item.$1,
+                                  !done,
+                                );
+                                if (mounted) setState(() {});
+                              },
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            done
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 22,
+                            color: done
+                                ? (isNext
+                                    ? AthrPalette.goldLight
+                                    : AthrPalette.success)
+                                : (isNext
+                                    ? AthrPalette.inkDark.withValues(alpha: 0.72)
+                                    : AthrPalette.inkMutedLight),
+                          ),
+                        ),
+                      ),
+                    ] else
+                      const SizedBox(width: 30),
+                  ],
+                ),
+              );
+            }
+
+            final timetableCard = SatinCard(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              child: compactScroll
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < entries.length; i++) ...[
+                          if (i > 0)
+                            Divider(
+                              height: 6,
+                              thickness: 0.6,
+                              color: AthrPalette.gold.withValues(alpha: 0.16),
+                            ),
+                          buildPrayerRow(entries[i]),
+                        ],
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        for (var i = 0; i < entries.length; i++) ...[
+                          if (i > 0)
+                            Divider(
+                              height: 4,
+                              thickness: 0.6,
+                              color: AthrPalette.gold.withValues(alpha: 0.16),
+                            ),
+                          Expanded(child: buildPrayerRow(entries[i])),
+                        ],
+                      ],
+                    ),
+            );
+
+            if (compactScroll) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    heroCard,
+                    const SizedBox(height: 10),
+                    listHeader,
+                    const SizedBox(height: 4),
+                    timetableCard,
+                  ],
+                ),
+              );
+            }
+
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  heroCard,
+                  const SizedBox(height: 8),
+                  listHeader,
+                  const SizedBox(height: 4),
+                  Expanded(child: timetableCard),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

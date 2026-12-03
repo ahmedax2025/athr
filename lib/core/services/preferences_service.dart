@@ -195,6 +195,12 @@ class AppSettingsController extends ChangeNotifier {
   bool _eveningAdhkarReminder = false;
   bool get eveningAdhkarReminder => _eveningAdhkarReminder;
 
+  bool _fajrVerseReminder = true;
+  bool get fajrVerseReminder => _fajrVerseReminder;
+
+  int _fajrVerseMinutes = 20;
+  int get fajrVerseMinutes => _fajrVerseMinutes;
+
   int _hijriAdjustment = 0;
   int get hijriAdjustment => _hijriAdjustment;
 
@@ -288,6 +294,8 @@ class AppSettingsController extends ChangeNotifier {
     _wirdReminderMinute = prefs.getInt('wird_reminder_minute') ?? 0;
     _morningAdhkarReminder = prefs.getBool('morning_adhkar_reminder') ?? false;
     _eveningAdhkarReminder = prefs.getBool('evening_adhkar_reminder') ?? false;
+    _fajrVerseReminder = prefs.getBool('fajr_verse_reminder') ?? true;
+    _fajrVerseMinutes = (prefs.getInt('fajr_verse_minutes') ?? 20).clamp(5, 60);
     _hijriAdjustment = (prefs.getInt('hijri_adjustment') ?? 0).clamp(-2, 2);
     _asrMadhab = prefs.getString('prayer_asr_madhab') ?? 'shafi';
 
@@ -607,6 +615,15 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
     final prefs = await _ensurePrefs();
     await prefs.setBool('post_prayer_reminder', value);
+  }
+
+  Future<void> setFajrVerseReminder(bool value, {int? minutes}) async {
+    _fajrVerseReminder = value;
+    if (minutes != null) _fajrVerseMinutes = minutes.clamp(5, 60);
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setBool('fajr_verse_reminder', value);
+    await prefs.setInt('fajr_verse_minutes', _fajrVerseMinutes);
   }
 
   Future<void> setNightPrayerReminder(bool value, {TimeOfDay? time}) async {

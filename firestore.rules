@@ -100,7 +100,7 @@ service cloud.firestore {
         && request.resource.data.completedParts == []
         && request.resource.data.closed == false
         && existsAfter(memberPath(id, request.auth.uid));
-      allow update: if signedIn() && resource.data.get('closed', false) == false && (
+      allow update: if (isAdmin()) || (signedIn() && resource.data.get('closed', false) == false && (
         (isAdmin()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed', 'closedAt'])
           && request.resource.data.closed == true)
@@ -144,9 +144,9 @@ service cloud.firestore {
              .hasAll(request.resource.data.completedParts.removeAll(resource.data.completedParts))
           && get(memberPath(id, request.auth.uid)).data.parts
              .hasAll(request.resource.data.completedParts.removeAll(resource.data.completedParts)))
-      );
-      allow delete: if (isAdmin() || (signedIn() && resource.data.creatorId == request.auth.uid))
-        && resource.data.get('closed', false) == true;
+      ));
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.creatorId == request.auth.uid);
 
       match /requests/{uid} {
         allow get: if signedIn() && (request.auth.uid == uid || owner(id));
@@ -161,7 +161,7 @@ service cloud.firestore {
           && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status in ['approved', 'rejected'];
-        allow delete: if (isAdmin() || owner(id)) && get(roomPath(id)).data.get('closed', false) == true;
+        allow delete: if isAdmin() || owner(id);
       }
 
       match /transfers/{partDoc} {
@@ -169,14 +169,17 @@ service cloud.firestore {
         allow create, update: if signedIn()
           && request.auth.uid in get(roomPath(id)).data.memberIds
           && get(roomPath(id)).data.get('closed', false) == false;
-        allow delete: if (isAdmin() || owner(id)) && get(roomPath(id)).data.get('closed', false) == true;
+        allow delete: if isAdmin() || owner(id);
       }
 
       match /activity/{entryId} {
         allow read: if isAdmin() || (signedIn() && (get(roomPath(id)).data.privacy == 'public'
           || request.auth.uid in get(roomPath(id)).data.memberIds));
-        allow create: if signedIn() && request.auth.uid in get(roomPath(id)).data.memberIds;
-        allow delete: if (isAdmin() || owner(id)) && get(roomPath(id)).data.get('closed', false) == true;
+        allow create: if signedIn() && (
+          request.auth.uid in get(roomPath(id)).data.memberIds
+          || request.auth.uid in getAfter(roomPath(id)).data.memberIds
+        );
+        allow delete: if isAdmin() || owner(id);
       }
 
       match /reminders/{uid} {
@@ -189,7 +192,7 @@ service cloud.firestore {
           && (!exists(/databases/$(database)/documents/khatmas/$(id)/reminders/$(uid))
             || resource.data.sentAt <= request.time - duration.value(12, 'h'))
           && request.resource.data.keys().hasOnly(['senderId', 'sentAt']);
-        allow delete: if (isAdmin() || owner(id)) && get(roomPath(id)).data.get('closed', false) == true;
+        allow delete: if isAdmin() || owner(id);
       }
 
       match /members/{uid} {
@@ -214,14 +217,16 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parts'])
             && request.resource.data.parts.hasAll(resource.data.completed))
           || (request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastActiveAt']))
+          || (request.auth.uid == uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completed'])
             && request.resource.data.completed.size() == resource.data.completed.size() + 1
             && request.resource.data.completed.hasAll(resource.data.completed)
             && request.resource.data.parts.hasAll(request.resource.data.completed)
             && getAfter(roomPath(id)).data.completedParts.hasAll(request.resource.data.completed))
         );
-        allow delete: if (isAdmin() && get(roomPath(id)).data.get('closed', false) == true)
-          || (owner(id) && get(roomPath(id)).data.get('closed', false) == true)
+        allow delete: if isAdmin()
+          || owner(id)
           || (owner(id) && uid != get(roomPath(id)).data.creatorId)
           || (signedIn() && request.auth.uid == uid && uid != get(roomPath(id)).data.creatorId);
       }

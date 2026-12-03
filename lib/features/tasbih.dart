@@ -425,7 +425,350 @@ class _TasbihPageState extends State<TasbihPage> {
               builder: (context, constraints) {
                 final oneHand = settings.tasbihOneHand;
                 final compact = constraints.maxHeight < 660;
-                final ringSize = compact ? 196.0 : 228.0;
+                final ringSize = compact ? 190.0 : 224.0;
+
+                final phraseSelector = SatinCard(
+                  onTap: _showPhraseSelectorSheet,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton.filled(
+                        tooltip: 'إضافة ذكر خاص',
+                        onPressed: _addCustomPhrase,
+                        icon: const Icon(Icons.add_rounded, size: 20),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'الذكر المختار (اضغط للتبديل)',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(fontSize: 10.5),
+                            ),
+                            Text(
+                              _phrase,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'Amiri',
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.keyboard_arrow_down_rounded),
+                    ],
+                  ),
+                );
+
+                final heroCard = SatinCard(
+                  darkAccent: true,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: compact ? 14 : 18,
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              AthrPalette.gold.withValues(alpha: 0.08),
+                              AthrPalette.gold.withValues(alpha: 0.18),
+                              AthrPalette.gold.withValues(alpha: 0.08),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AthrPalette.goldLight.withValues(alpha: 0.45),
+                            width: 0.9,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 13,
+                              color:
+                                  AthrPalette.goldLight.withValues(alpha: 0.85),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                _phrase,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AthrPalette.goldLight,
+                                  fontFamily: 'Amiri',
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.bold,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 13,
+                              color:
+                                  AthrPalette.goldLight.withValues(alpha: 0.85),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: compact ? 12 : 16),
+                      Semantics(
+                        button: true,
+                        label: 'اضغط للتسبيح، العدد $_count',
+                        child: GestureDetector(
+                          key: const Key('tasbih-tap'),
+                          onTapDown: (_) => setState(() => _tappedDown = true),
+                          onTapCancel: () =>
+                              setState(() => _tappedDown = false),
+                          onTap: () {
+                            setState(() => _tappedDown = false);
+                            _change(1);
+                          },
+                          child: AnimatedScale(
+                            scale: _tappedDown && !reduce ? 0.96 : 1.0,
+                            duration: reduce
+                                ? Duration.zero
+                                : const Duration(milliseconds: 110),
+                            child: SizedBox(
+                              width: ringSize + 18,
+                              height: ringSize + 18,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  CustomPaint(
+                                    size: Size(ringSize + 18, ringSize + 18),
+                                    painter: _OuterTasbihBeadsPainter(
+                                      progress: goalProgress,
+                                      reached: reached,
+                                    ),
+                                  ),
+                                  AnimatedProgressRing(
+                                    progress: goalProgress,
+                                    size: ringSize,
+                                    strokeWidth: 8,
+                                    trackColor:
+                                        Colors.white.withValues(alpha: 0.14),
+                                    progressColor: reached
+                                        ? AthrPalette.goldLight
+                                        : AthrPalette.gold,
+                                    child: Container(
+                                      width: ringSize - 26,
+                                      height: ringSize - 26,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topRight,
+                                          end: Alignment.bottomLeft,
+                                          colors: reached
+                                              ? const [
+                                                  AthrPalette.goldLight,
+                                                  AthrPalette.gold,
+                                                ]
+                                              : const [
+                                                  AthrPalette.petroleumMid,
+                                                  AthrPalette.petroleumDeep,
+                                                ],
+                                        ),
+                                        border: Border.all(
+                                          color: AthrPalette.gold
+                                              .withValues(alpha: 0.72),
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          AnimatedSwitcher(
+                                            duration: AthrMotion.duration(
+                                              context,
+                                              AthrDurations.fast,
+                                              userOverride:
+                                                  settings.reduceMotion,
+                                            ),
+                                            child: Text(
+                                              '$_count',
+                                              key: ValueKey(_count),
+                                              style: TextStyle(
+                                                color: reached
+                                                    ? AthrPalette.petroleumDeep
+                                                    : AthrPalette.inkDark,
+                                                fontSize: compact ? 48 : 54,
+                                                fontWeight: FontWeight.bold,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                          Text(
+                                            reached
+                                                ? 'أتممت الهدف ($_goal)'
+                                                : 'اضغط للتسبيح',
+                                            style: TextStyle(
+                                              color: reached
+                                                  ? AthrPalette.petroleumDeep
+                                                  : AthrPalette.goldLight,
+                                              fontFamily: 'Amiri',
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 15,
+                                            ),
+                                          ),
+                                          if (_goal > 0 && !reached)
+                                            Text(
+                                              '$_count / $_goal',
+                                              style: TextStyle(
+                                                color: AthrPalette.inkDark
+                                                    .withValues(alpha: 0.75),
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        alignment: WrapAlignment.spaceEvenly,
+                        spacing: 10,
+                        runSpacing: 6,
+                        children: [
+                          _miniStatDark('اليوم', '$todayCount مرة'),
+                          _miniStatDark(
+                            'الهدف',
+                            _goal == 0 ? 'مفتوح' : '$_goal مرة',
+                          ),
+                          _miniStatDark('الإجمالي', '$_total مرة'),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+
+                final goalChips = Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final g in [33, 100, 1000, 0])
+                      ChoiceChip(
+                        label: Text(g == 0 ? 'مفتوح' : '$g'),
+                        selected: _goal == g,
+                        onSelected: (_) => _setGoal(g),
+                      ),
+                    ActionChip(
+                      avatar: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('مخصص'),
+                      onPressed: _pickCustomGoal,
+                    ),
+                  ],
+                );
+
+                final actionControls = Wrap(
+                  alignment: WrapAlignment.spaceEvenly,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => _change(-1),
+                      icon: const Icon(Icons.undo_rounded, size: 18),
+                      label: const Text('تراجع'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final yes = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('تصفير عداد الذكر؟'),
+                            content: Text('سيتم تصفير عداد "$_phrase".'),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('إلغاء'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('تصفير'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (yes == true && mounted) _change(-_count);
+                      },
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('تصفير'),
+                    ),
+                    FilterChip(
+                      label: const Text('بيد واحدة'),
+                      selected: settings.tasbihOneHand,
+                      onSelected: (v) => settings.setTasbihOneHand(v),
+                    ),
+                  ],
+                );
+
+                if (oneHand) {
+                  return SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      compact ? 8 : 12,
+                      16,
+                      12,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: (constraints.maxHeight - 24).clamp(0, 2000),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              phraseSelector,
+                              const SizedBox(height: 10),
+                              goalChips,
+                              const SizedBox(height: 6),
+                              actionControls,
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          heroCard,
+                        ],
+                      ),
+                    ),
+                  );
+                }
 
                 return ListView(
                   padding: EdgeInsets.fromLTRB(
@@ -435,281 +778,13 @@ class _TasbihPageState extends State<TasbihPage> {
                     16,
                   ),
                   children: [
-                    // Single sleek phrase selector opening a clean Bottom Sheet
-                    SatinCard(
-                      onTap: _showPhraseSelectorSheet,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        children: [
-                          IconButton.filled(
-                            tooltip: 'إضافة ذكر خاص',
-                            onPressed: _addCustomPhrase,
-                            icon: const Icon(Icons.add_rounded, size: 20),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'الذكر المختار (اضغط للتبديل)',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(fontSize: 10.5),
-                                ),
-                                Text(
-                                  _phrase,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: 'Amiri',
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Icon(Icons.keyboard_arrow_down_rounded),
-                        ],
-                      ),
-                    ),
-
-                    SizedBox(height: oneHand ? 28 : 10),
-
-                    // Hero Circular Tasbih Counter with Beads Ring
-                    SatinCard(
-                      darkAccent: true,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: compact ? 14 : 20,
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            _phrase,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AthrPalette.inkDark,
-                              fontFamily: 'Amiri',
-                              fontSize: 23,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          SizedBox(height: compact ? 12 : 16),
-                          Semantics(
-                            button: true,
-                            label: 'اضغط للتسبيح، العدد $_count',
-                            child: GestureDetector(
-                              key: const Key('tasbih-tap'),
-                              onTapDown: (_) =>
-                                  setState(() => _tappedDown = true),
-                              onTapCancel: () =>
-                                  setState(() => _tappedDown = false),
-                              onTap: () {
-                                setState(() => _tappedDown = false);
-                                _change(1);
-                              },
-                              child: AnimatedScale(
-                                scale: _tappedDown && !reduce ? 0.96 : 1.0,
-                                duration: reduce
-                                    ? Duration.zero
-                                    : const Duration(milliseconds: 110),
-                                child: SizedBox(
-                                  width: ringSize + 18,
-                                  height: ringSize + 18,
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      CustomPaint(
-                                        size: Size(ringSize + 18, ringSize + 18),
-                                        painter: _OuterTasbihBeadsPainter(
-                                          progress: goalProgress,
-                                          reached: reached,
-                                        ),
-                                      ),
-                                      AnimatedProgressRing(
-                                        progress: goalProgress,
-                                        size: ringSize,
-                                        strokeWidth: 8,
-                                        trackColor:
-                                            Colors.white.withValues(alpha: 0.14),
-                                        progressColor: reached
-                                            ? AthrPalette.goldLight
-                                            : AthrPalette.gold,
-                                        child: Container(
-                                          width: ringSize - 26,
-                                          height: ringSize - 26,
-                                          decoration: BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            gradient: LinearGradient(
-                                              begin: Alignment.topRight,
-                                              end: Alignment.bottomLeft,
-                                              colors: reached
-                                                  ? const [
-                                                      AthrPalette.goldLight,
-                                                      AthrPalette.gold,
-                                                    ]
-                                                  : const [
-                                                      AthrPalette.petroleumMid,
-                                                      AthrPalette.petroleumDeep,
-                                                    ],
-                                            ),
-                                            border: Border.all(
-                                              color: AthrPalette.gold
-                                                  .withValues(alpha: 0.72),
-                                              width: 1.5,
-                                            ),
-                                          ),
-                                          child: Column(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              AnimatedSwitcher(
-                                                duration: AthrMotion.duration(
-                                                  context,
-                                                  AthrDurations.fast,
-                                                  userOverride:
-                                                      settings.reduceMotion,
-                                                ),
-                                                child: Text(
-                                                  '$_count',
-                                                  key: ValueKey(_count),
-                                                  style: TextStyle(
-                                                    color: reached
-                                                        ? AthrPalette
-                                                            .petroleumDeep
-                                                        : AthrPalette.inkDark,
-                                                    fontSize:
-                                                        compact ? 48 : 54,
-                                                    fontWeight: FontWeight.bold,
-                                                    fontFeatures: const [
-                                                      FontFeature
-                                                          .tabularFigures(),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
-                                              Text(
-                                                reached
-                                                    ? 'أتممت الهدف ($_goal)'
-                                                    : 'اضغط للتسبيح',
-                                                style: TextStyle(
-                                                  color: reached
-                                                      ? AthrPalette
-                                                          .petroleumDeep
-                                                      : AthrPalette.goldLight,
-                                                  fontFamily: 'Amiri',
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 15,
-                                                ),
-                                              ),
-                                              if (_goal > 0 && !reached)
-                                                Text(
-                                                  '$_count / $_goal',
-                                                  style: TextStyle(
-                                                    color: AthrPalette.inkDark
-                                                        .withValues(alpha: 0.75),
-                                                    fontSize: 11,
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            alignment: WrapAlignment.spaceEvenly,
-                            spacing: 10,
-                            runSpacing: 6,
-                            children: [
-                              _miniStatDark('اليوم', '$todayCount مرة'),
-                              _miniStatDark(
-                                'الهدف',
-                                _goal == 0 ? 'مفتوح' : '$_goal مرة',
-                              ),
-                              _miniStatDark('الإجمالي', '$_total مرة'),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
+                    phraseSelector,
                     const SizedBox(height: 10),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        for (final g in [33, 100, 1000, 0])
-                          ChoiceChip(
-                            label: Text(g == 0 ? 'مفتوح' : '$g'),
-                            selected: _goal == g,
-                            onSelected: (_) => _setGoal(g),
-                          ),
-                        ActionChip(
-                          avatar: const Icon(Icons.edit_outlined, size: 16),
-                          label: const Text('مخصص'),
-                          onPressed: _pickCustomGoal,
-                        ),
-                      ],
-                    ),
+                    heroCard,
+                    const SizedBox(height: 10),
+                    goalChips,
                     const SizedBox(height: 6),
-                    Wrap(
-                      alignment: WrapAlignment.spaceEvenly,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        TextButton.icon(
-                          onPressed: () => _change(-1),
-                          icon: const Icon(Icons.undo_rounded, size: 18),
-                          label: const Text('تراجع'),
-                        ),
-                        TextButton.icon(
-                          onPressed: () async {
-                            final yes = await showDialog<bool>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                title: const Text('تصفير عداد الذكر؟'),
-                                content: Text('سيتم تصفير عداد "$_phrase".'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(ctx, false),
-                                    child: const Text('إلغاء'),
-                                  ),
-                                  FilledButton(
-                                    onPressed: () => Navigator.pop(ctx, true),
-                                    child: const Text('تصفير'),
-                                  ),
-                                ],
-                              ),
-                            );
-                            if (yes == true && mounted) _change(-_count);
-                          },
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                          label: const Text('تصفير'),
-                        ),
-                        FilterChip(
-                          label: const Text('بيد واحدة'),
-                          selected: settings.tasbihOneHand,
-                          onSelected: (v) => settings.setTasbihOneHand(v),
-                        ),
-                      ],
-                    ),
+                    actionControls,
                   ],
                 );
               },

@@ -26,7 +26,9 @@ class _AdminMemorialManagerViewState extends State<AdminMemorialManagerView> {
   late final TextEditingController _photoUrl;
   late bool _showPhoto;
   late bool _showHeart;
+  late bool _showHomeCard;
   late bool _enabled;
+  late int _heartTapTarget;
   bool _saving = false;
 
   @override
@@ -41,7 +43,9 @@ class _AdminMemorialManagerViewState extends State<AdminMemorialManagerView> {
     _photoUrl = TextEditingController(text: m.photoUrl);
     _showPhoto = m.showPhoto;
     _showHeart = m.showHeart;
+    _showHomeCard = m.showHomeCard;
     _enabled = m.enabled;
+    _heartTapTarget = m.heartTapTarget.clamp(1, 7);
   }
 
   @override
@@ -61,6 +65,7 @@ class _AdminMemorialManagerViewState extends State<AdminMemorialManagerView> {
       await FirebaseFirestore.instance.collection('content').doc('memorial').set({
         'published': true,
         'enabled': _enabled,
+        'showHomeCard': _showHomeCard,
         'title': 'أثر لا ينقطع',
         'subtitle': cloud.memorialConfig.subtitle,
         'name': _name.text.trim(),
@@ -71,6 +76,7 @@ class _AdminMemorialManagerViewState extends State<AdminMemorialManagerView> {
         'enterButtonText': cloud.memorialConfig.enterButtonText,
         'showPhoto': _showPhoto,
         'showHeart': _showHeart,
+        'heartTapTarget': _heartTapTarget,
         'photoUrl': _photoUrl.text.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -108,6 +114,12 @@ class _AdminMemorialManagerViewState extends State<AdminMemorialManagerView> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
+                title: const Text('عرض البطاقة التذكارية في الصفحة الرئيسية'),
+                value: _showHomeCard,
+                onChanged: (v) => setState(() => _showHomeCard = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
                 title: const Text('عرض الصورة التذكارية'),
                 value: _showPhoto,
                 onChanged: (v) => setState(() => _showPhoto = v),
@@ -118,6 +130,33 @@ class _AdminMemorialManagerViewState extends State<AdminMemorialManagerView> {
                 value: _showHeart,
                 onChanged: (v) => setState(() => _showHeart = v),
               ),
+              if (_showHeart) ...[
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'عدد ضغطات الدعاء قبل الدخول',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      '$_heartTapTarget ضغطات',
+                      style: const TextStyle(
+                        color: AthrPalette.goldDark,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: _heartTapTarget.toDouble(),
+                  min: 1,
+                  max: 7,
+                  divisions: 6,
+                  label: '$_heartTapTarget',
+                  onChanged: (v) => setState(() => _heartTapTarget = v.round()),
+                ),
+              ],
               const SizedBox(height: 6),
               TextField(
                 controller: _name,
@@ -408,6 +447,9 @@ class _AdminNotificationsViewState extends State<AdminNotificationsView> {
       }
 
       if (_sendPush) {
+        if (_testSelfOnly) {
+          await AthrCloudSync.instance.ensureFcmTokenRegistered();
+        }
         final res = await AdminWorkerClient.sendBroadcast(
           title: t,
           body: b,

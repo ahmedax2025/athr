@@ -5,14 +5,17 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/services/cloud_sync_service.dart';
+import '../core/services/platform_bridge.dart';
 import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/utils/hijri_date.dart';
 import '../core/widgets/athr_components.dart';
 import '../core/widgets/athr_logo.dart';
+import '../core/widgets/athr_mini_player.dart';
 import 'admin.dart';
 import 'charity.dart';
 import 'contact.dart';
+import 'custom_section_page.dart';
 import 'hisn.dart';
 import 'khatma.dart';
 import 'memorial.dart';
@@ -20,11 +23,14 @@ import 'mushaf_reader.dart';
 import 'notifications.dart';
 import 'prayer.dart';
 import 'prayer_tracking.dart';
+import 'quran_index.dart';
+import 'quran_radio.dart';
 import 'settings.dart';
 import 'tasbih.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.showHeartHint = false});
+  final bool showHeartHint;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -44,6 +50,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refreshDashboardData();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.showHeartHint && cloud.memorialConfig.showHomeCard) {
+        showAthrSnack(
+          context,
+          'لا تنسَ الضغط على القلب للدعاء للمغفور له بإذن الله',
+        );
+      }
+      _checkPostAdhanDua();
+    });
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final current = DateTime.now();
@@ -59,7 +75,74 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshDashboardData(reloadPrefs: true);
+      _checkPostAdhanDua();
     }
+  }
+
+  Future<void> _checkPostAdhanDua() async {
+    final prayerTitle = await PlatformBridge.consumePostAdhanDua();
+    if (!mounted || prayerTitle == null || prayerTitle.trim().isEmpty) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AthrPalette.petroleumDeep,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AthrPalette.gold.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'دعاء ما بعد $prayerTitle',
+                style: const TextStyle(
+                  color: AthrPalette.goldLight,
+                  fontFamily: 'Amiri',
+                  fontSize: 21,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                '«اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ، وَالصَّلَاةِ الْقَائِمَةِ، آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ، وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ»',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AthrPalette.inkDark,
+                  fontFamily: 'Amiri',
+                  fontSize: 18,
+                  height: 1.75,
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AthrPalette.gold,
+                    foregroundColor: AthrPalette.petroleumDeep,
+                  ),
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text(
+                    'آمين · إغلاق',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -158,7 +241,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final compactScroll =
-                        constraints.maxHeight < 425 || textScale > 1.22;
+                        constraints.maxHeight < 290 || textScale > 1.35;
                     final showBanner = homeCfg.isBannerCurrentlyActive &&
                         constraints.maxHeight >= 460;
 
@@ -223,6 +306,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   },
                 ),
               ),
+              const AthrMiniPlayerBar(),
               if (homeCfg.showBottomDock) _buildBottomDock(context),
             ],
           ),
@@ -416,7 +500,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case 'contact':
         _open(const ContactPage());
       default:
-        _open(const ContactPage());
+        _open(CustomSectionPage(section: cfg));
     }
   }
 
@@ -496,7 +580,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   12,
                   4,
                   12,
-                  compactHeight ? 10 : 12,
+                  compactHeight ? 7 : 11,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -546,7 +630,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 42),
+                        _headerCircleButton(
+                          tooltip: 'البحث في القرآن',
+                          icon: Icons.search_rounded,
+                          onTap: () => _open(const QuranIndexPage(initialTab: 2)),
+                        ),
+                        const SizedBox(width: 6),
                         _headerCircleButton(
                           tooltip: 'الإعدادات',
                           icon: Icons.settings_outlined,
@@ -554,210 +643,262 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                       ],
                     ),
-                    SizedBox(height: compactHeight ? 6 : 8),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(22),
-                      onTap: () => _open(const MemorialGate(previewOnly: true)),
-                      child: Container(
-                        width: double.infinity,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: compactHeight ? 8 : 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.20),
-                          borderRadius: BorderRadius.circular(22),
-                          border: Border.all(
-                            color: AthrPalette.gold.withValues(alpha: 0.46),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            if (mem.showPhoto) ...[
-                              Hero(
-                                tag: 'father-portrait',
-                                child: Container(
-                                  width: portraitW,
-                                  height: portraitH,
-                                  padding: const EdgeInsets.all(2.5),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(18),
-                                    gradient: const LinearGradient(
-                                      begin: Alignment.topRight,
-                                      end: Alignment.bottomLeft,
-                                      colors: [
-                                        AthrPalette.goldLight,
-                                        AthrPalette.goldDark,
-                                      ],
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: AthrPalette.gold
-                                            .withValues(alpha: 0.22),
-                                        blurRadius: 12,
-                                      ),
-                                    ],
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(15.5),
-                                    child: buildPortrait(),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 11),
-                            ],
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    mem.charityLine,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: AthrPalette.inkDark
-                                          .withValues(alpha: 0.90),
-                                      fontSize: 10.8,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(999),
-                                    onTap: () => _showQuickDuaDialog(context),
-                                    child: Text(
-                                      mem.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: AthrPalette.goldLight,
-                                        fontFamily: 'Amiri',
-                                        fontSize: 19,
-                                        fontWeight: FontWeight.bold,
-                                        height: 1.15,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    mem.homePrayer,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: AthrPalette.inkDark
-                                          .withValues(alpha: 0.85),
-                                      fontFamily: 'Amiri',
-                                      fontSize: 11.8,
-                                      height: 1.28,
-                                    ),
-                                  ),
-                                  if (mem.showHeart) ...[
-                                    const SizedBox(height: 5),
-                                    Row(
-                                      children: [
-                                        InkWell(
-                                          key: const Key('home-memorial-heart'),
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          onTap: () {
-                                            if (settings.hapticsEnabled) {
-                                              HapticFeedback.lightImpact();
-                                            }
-                                            setState(() => _homeHeartTaps++);
-                                          },
-                                          child: AnimatedScale(
-                                            scale: _homeHeartTaps.isOdd
-                                                ? 1.12
-                                                : 1.0,
-                                            duration: AthrMotion.duration(
-                                              context,
-                                              AthrDurations.fast,
-                                              userOverride:
-                                                  settings.reduceMotion,
-                                            ),
-                                            curve: Curves.easeOutBack,
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 10,
-                                                vertical: 3.5,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: _homeHeartTaps > 0
-                                                    ? AthrPalette.gold
-                                                        .withValues(alpha: 0.24)
-                                                    : Colors.white
-                                                        .withValues(alpha: 0.08),
-                                                borderRadius:
-                                                    BorderRadius.circular(999),
-                                                border: Border.all(
-                                                  color: AthrPalette.goldLight
-                                                      .withValues(alpha: 0.72),
-                                                ),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(
-                                                    _homeHeartTaps > 0
-                                                        ? Icons.favorite_rounded
-                                                        : Icons
-                                                            .favorite_border_rounded,
-                                                    color:
-                                                        AthrPalette.goldLight,
-                                                    size: 14,
-                                                  ),
-                                                  const SizedBox(width: 5),
-                                                  AnimatedSwitcher(
-                                                    duration:
-                                                        AthrMotion.duration(
-                                                      context,
-                                                      AthrDurations.fast,
-                                                      userOverride:
-                                                          settings.reduceMotion,
-                                                    ),
-                                                    child: Text(
-                                                      _homeHeartTaps > 0
-                                                          ? mem.heartButtonText
-                                                          : 'ادعُ له',
-                                                      key: ValueKey(
-                                                        _homeHeartTaps > 0,
-                                                      ),
-                                                      style: const TextStyle(
-                                                        color: AthrPalette
-                                                            .goldLight,
-                                                        fontSize: 10.5,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        if (_homeHeartTaps > 0) ...[
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            '($_homeHeartTaps)',
-                                            style: TextStyle(
-                                              color: AthrPalette.goldLight
-                                                  .withValues(alpha: 0.85),
-                                              fontSize: 10,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
+                    SizedBox(height: compactHeight ? 3 : 6),
+                    // Elevated, distinctive Sadaqah Jariyah ribbon right under the logo
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: compactHeight ? 2.5 : 4,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            AthrPalette.gold.withValues(alpha: 0.08),
+                            AthrPalette.gold.withValues(alpha: 0.20),
+                            AthrPalette.gold.withValues(alpha: 0.08),
                           ],
                         ),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: AthrPalette.goldLight.withValues(alpha: 0.58),
+                          width: 0.9,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.auto_awesome_rounded,
+                            size: 12,
+                            color: AthrPalette.goldLight.withValues(alpha: 0.92),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              mem.charityLine,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AthrPalette.goldLight,
+                                fontFamily: 'Amiri',
+                                fontSize: compactHeight ? 11.2 : 12.2,
+                                fontWeight: FontWeight.bold,
+                                height: 1.15,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.auto_awesome_rounded,
+                            size: 12,
+                            color: AthrPalette.goldLight.withValues(alpha: 0.92),
+                          ),
+                        ],
                       ),
                     ),
+                    if (mem.showHomeCard) ...[
+                      SizedBox(height: compactHeight ? 4 : 7),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(22),
+                        onTap: () => _open(const MemorialGate(previewOnly: true)),
+                        child: Container(
+                          width: double.infinity,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: compactHeight ? 6 : 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: AthrPalette.gold.withValues(alpha: 0.50),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.14),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              if (mem.showPhoto) ...[
+                                Hero(
+                                  tag: 'father-portrait',
+                                  child: Container(
+                                    width: portraitW,
+                                    height: portraitH,
+                                    padding: const EdgeInsets.all(2.5),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(18),
+                                      gradient: const LinearGradient(
+                                        begin: Alignment.topRight,
+                                        end: Alignment.bottomLeft,
+                                        colors: [
+                                          AthrPalette.goldLight,
+                                          AthrPalette.goldDark,
+                                        ],
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: AthrPalette.gold
+                                              .withValues(alpha: 0.24),
+                                          blurRadius: 12,
+                                        ),
+                                      ],
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(15.5),
+                                      child: buildPortrait(),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 11),
+                              ],
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: () => _showQuickDuaDialog(context),
+                                      child: Text(
+                                        mem.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: AthrPalette.goldLight,
+                                          fontFamily: 'Amiri',
+                                          fontSize: 19.5,
+                                          fontWeight: FontWeight.bold,
+                                          height: 1.15,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      mem.homePrayer,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: AthrPalette.inkDark
+                                            .withValues(alpha: 0.88),
+                                        fontFamily: 'Amiri',
+                                        fontSize: 12,
+                                        height: 1.3,
+                                      ),
+                                    ),
+                                    if (mem.showHeart) ...[
+                                      const SizedBox(height: 5),
+                                      Row(
+                                        children: [
+                                          InkWell(
+                                            key: const Key('home-memorial-heart'),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            onTap: () {
+                                              if (settings.hapticsEnabled) {
+                                                HapticFeedback.lightImpact();
+                                              }
+                                              setState(() => _homeHeartTaps++);
+                                            },
+                                            child: AnimatedScale(
+                                              scale: _homeHeartTaps.isOdd
+                                                  ? 1.12
+                                                  : 1.0,
+                                              duration: AthrMotion.duration(
+                                                context,
+                                                AthrDurations.fast,
+                                                userOverride:
+                                                    settings.reduceMotion,
+                                              ),
+                                              curve: Curves.easeOutBack,
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 3.5,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: _homeHeartTaps > 0
+                                                      ? AthrPalette.gold
+                                                          .withValues(alpha: 0.24)
+                                                      : Colors.white
+                                                          .withValues(alpha: 0.08),
+                                                  borderRadius:
+                                                      BorderRadius.circular(999),
+                                                  border: Border.all(
+                                                    color: AthrPalette.goldLight
+                                                        .withValues(alpha: 0.72),
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      _homeHeartTaps > 0
+                                                          ? Icons.favorite_rounded
+                                                          : Icons
+                                                              .favorite_border_rounded,
+                                                      color:
+                                                          AthrPalette.goldLight,
+                                                      size: 14,
+                                                    ),
+                                                    const SizedBox(width: 5),
+                                                    AnimatedSwitcher(
+                                                      duration:
+                                                          AthrMotion.duration(
+                                                        context,
+                                                        AthrDurations.fast,
+                                                        userOverride:
+                                                            settings.reduceMotion,
+                                                      ),
+                                                      child: Text(
+                                                        _homeHeartTaps > 0
+                                                            ? mem.heartButtonText
+                                                            : 'ادعُ له',
+                                                        key: ValueKey(
+                                                          _homeHeartTaps > 0,
+                                                        ),
+                                                        style: const TextStyle(
+                                                          color: AthrPalette
+                                                              .goldLight,
+                                                          fontSize: 10.5,
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          if (_homeHeartTaps > 0) ...[
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              '($_homeHeartTaps)',
+                                              style: TextStyle(
+                                                color: AthrPalette.goldLight
+                                                    .withValues(alpha: 0.85),
+                                                fontSize: 10,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -879,7 +1020,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
+          Tooltip(
+            message: 'راديو القرآن الكريم',
+            child: Material(
+              color: AthrPalette.petroleum.withValues(alpha: 0.12),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => _open(const QuranRadioPage()),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Icon(
+                    Icons.radio_rounded,
+                    color: isDark
+                        ? AthrPalette.goldLight
+                        : AthrPalette.petroleum,
+                    size: 18,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
           Material(
             color: AthrPalette.petroleum,
             borderRadius: BorderRadius.circular(AthrRadius.pill),
@@ -1036,8 +1199,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.06),
+                              Colors.black.withValues(alpha: 0.34),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                     Padding(
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 7,
+                      ),
                       child: Center(
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
@@ -1048,8 +1228,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 'الصلاة القادمة',
                                 style: TextStyle(
                                   color: AthrPalette.goldLight,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               Text(
@@ -1062,23 +1242,50 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   height: 1.05,
                                 ),
                               ),
-                              const SizedBox(height: 5),
+                              const SizedBox(height: 6),
                               Text(
                                 'الوقت المتبقي',
                                 style: TextStyle(
                                   color: AthrPalette.inkDark
-                                      .withValues(alpha: 0.8),
-                                  fontSize: 10.5,
+                                      .withValues(alpha: 0.94),
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              Text(
-                                _formatCountdown(remaining),
-                                textDirection: TextDirection.ltr,
-                                style: const TextStyle(
-                                  color: AthrPalette.goldLight,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                  fontFeatures: [FontFeature.tabularFigures()],
+                              const SizedBox(height: 3),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.34),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AthrPalette.goldLight
+                                        .withValues(alpha: 0.65),
+                                    width: 0.9,
+                                  ),
+                                ),
+                                child: Text(
+                                  _formatCountdown(remaining),
+                                  textDirection: TextDirection.ltr,
+                                  style: TextStyle(
+                                    color: AthrPalette.goldLight,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.8,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    shadows: [
+                                      Shadow(
+                                        color:
+                                            Colors.black.withValues(alpha: 0.5),
+                                        blurRadius: 6,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],

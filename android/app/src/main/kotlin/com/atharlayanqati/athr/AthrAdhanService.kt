@@ -42,7 +42,13 @@ class AthrAdhanService : Service() {
         val isPreview = intent?.getBooleanExtra(EXTRA_IS_PREVIEW, false) ?: false
 
         AthrNotificationHelper.ensureChannels(this)
-        val notification = buildForegroundNotification(notifId, title, body)
+        val isVerse = audioPath?.startsWith("raw://") == true
+        val notification = buildForegroundNotification(
+            notifId,
+            title,
+            body,
+            stopLabel = if (isVerse) "إيقاف التلاوة" else "إيقاف الأذان"
+        )
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -71,7 +77,8 @@ class AthrAdhanService : Service() {
     private fun buildForegroundNotification(
         notifId: Int,
         title: String,
-        body: String
+        body: String,
+        stopLabel: String = "إيقاف الأذان"
     ): Notification {
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -94,8 +101,11 @@ class AthrAdhanService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val largeIcon = AthrNotificationHelper.buildLargeAppIcon(this)
         return NotificationCompat.Builder(this, AthrNotificationHelper.CHANNEL_ADHAN_PLAYBACK)
             .setSmallIcon(R.drawable.ic_stat_athr)
+            .setColor(0xFF13383F.toInt())
+            .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -104,7 +114,7 @@ class AthrAdhanService : Service() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setSilent(true)
             .setOngoing(false)
-            .addAction(0, "إيقاف الأذان", stopPi)
+            .addAction(0, stopLabel, stopPi)
             .build()
     }
 
@@ -134,11 +144,17 @@ class AthrAdhanService : Service() {
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
 
-        val localFile = audioPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+        val isRawVerse = audioPath == "raw://fajr_tahajjud_qatami"
+        val localFile = if (isRawVerse) null else audioPath?.takeIf { it.isNotBlank() }?.let { File(it) }
         try {
             val mp = MediaPlayer().apply {
                 setAudioAttributes(attrs)
-                if (localFile != null && localFile.exists() && localFile.length() > 4096L) {
+                if (isRawVerse) {
+                    val uri = android.net.Uri.parse(
+                        "android.resource://$packageName/${R.raw.fajr_tahajjud_qatami}"
+                    )
+                    setDataSource(applicationContext, uri)
+                } else if (localFile != null && localFile.exists() && localFile.length() > 4096L) {
                     setDataSource(localFile.absolutePath)
                 } else {
                     val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -157,13 +173,11 @@ class AthrAdhanService : Service() {
             }
             mediaPlayer = mp
 
-            if (playMode == "short" && localFile != null && localFile.exists()) {
-                scheduleAutoStop(if (isPreview) 14_000L else 18_000L)
-            } else if (isPreview) {
-                scheduleAutoStop(22_000L)
+            if (playMode == "short") {
+                scheduleAutoStop(18_000L)
             } else {
-                // Hard safety ceiling (4.5 minutes) so a stream/file never lingers forever
-                scheduleAutoStop(270_000L)
+                // Full Adhan (both live & preview): play until completion with 5-minute safety ceiling
+                scheduleAutoStop(300_000L)
             }
         } catch (_: Exception) {
             try {

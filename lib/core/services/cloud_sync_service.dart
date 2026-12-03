@@ -24,6 +24,7 @@ class HomeSectionConfig {
     this.darkAccent = false,
     this.externalUrl,
     this.body,
+    this.items = const [],
   });
 
   final String id;
@@ -34,6 +35,30 @@ class HomeSectionConfig {
   final bool darkAccent;
   final String? externalUrl;
   final String? body;
+  final List<Map<String, String>> items;
+
+  HomeSectionConfig copyWith({
+    String? id,
+    String? title,
+    String? subtitle,
+    bool? visible,
+    int? order,
+    bool? darkAccent,
+    String? externalUrl,
+    String? body,
+    List<Map<String, String>>? items,
+  }) =>
+      HomeSectionConfig(
+        id: id ?? this.id,
+        title: title ?? this.title,
+        subtitle: subtitle ?? this.subtitle,
+        visible: visible ?? this.visible,
+        order: order ?? this.order,
+        darkAccent: darkAccent ?? this.darkAccent,
+        externalUrl: externalUrl ?? this.externalUrl,
+        body: body ?? this.body,
+        items: items ?? this.items,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -45,6 +70,7 @@ class HomeSectionConfig {
         if (externalUrl != null && externalUrl!.isNotEmpty)
           'externalUrl': externalUrl,
         if (body != null && body!.isNotEmpty) 'body': body,
+        if (items.isNotEmpty) 'items': items,
       };
 
   factory HomeSectionConfig.fromJson(Map<String, dynamic> map) =>
@@ -57,6 +83,11 @@ class HomeSectionConfig {
         darkAccent: map['darkAccent'] as bool? ?? false,
         externalUrl: map['externalUrl'] as String?,
         body: map['body'] as String?,
+        items: (map['items'] as List<dynamic>? ?? [])
+            .map((e) => Map<String, String>.from(
+                  (e as Map).map((k, v) => MapEntry(k.toString(), '$v')),
+                ))
+            .toList(),
       );
 }
 
@@ -171,6 +202,7 @@ class HomeRemoteConfig {
 class MemorialRemoteConfig {
   const MemorialRemoteConfig({
     this.enabled = true,
+    this.showHomeCard = true,
     this.title = 'أثر لا ينقطع',
     this.subtitle = 'ذِكْرَى طَيِّبَةٌ، وَدُعَاءٌ لَا يَنْقَطِعُ',
     this.charityLine = 'صدقة جارية على روح المغفور له بإذن الله',
@@ -189,6 +221,7 @@ class MemorialRemoteConfig {
   });
 
   final bool enabled;
+  final bool showHomeCard;
   final String title;
   final String subtitle;
   final String charityLine;
@@ -206,6 +239,7 @@ class MemorialRemoteConfig {
 
   Map<String, dynamic> toJson() => {
         'enabled': enabled,
+        'showHomeCard': showHomeCard,
         'title': title,
         'subtitle': subtitle,
         'charityLine': charityLine,
@@ -234,6 +268,7 @@ class MemorialRemoteConfig {
 
     return MemorialRemoteConfig(
       enabled: map['enabled'] as bool? ?? true,
+      showHomeCard: map['showHomeCard'] as bool? ?? true,
       title: nonEmpty(map['title'], 'أثر لا ينقطع'),
       subtitle: nonEmpty(
         map['subtitle'],
@@ -386,6 +421,72 @@ class AdhanVoiceItem {
         localPath: map['localPath'] as String?,
         fajrLocalPath: map['fajrLocalPath'] as String?,
         shortLocalPath: map['shortLocalPath'] as String?,
+      );
+}
+
+class RadioStationConfig {
+  const RadioStationConfig({
+    required this.id,
+    required this.name,
+    required this.url,
+    this.backupUrl = '',
+    this.category = 'famous',
+    this.subtitle = '',
+    this.enabled = true,
+    this.order = 0,
+  });
+
+  final String id;
+  final String name;
+  final String url;
+  final String backupUrl;
+  final String category;
+  final String subtitle;
+  final bool enabled;
+  final int order;
+
+  RadioStationConfig copyWith({
+    String? id,
+    String? name,
+    String? url,
+    String? backupUrl,
+    String? category,
+    String? subtitle,
+    bool? enabled,
+    int? order,
+  }) =>
+      RadioStationConfig(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        url: url ?? this.url,
+        backupUrl: backupUrl ?? this.backupUrl,
+        category: category ?? this.category,
+        subtitle: subtitle ?? this.subtitle,
+        enabled: enabled ?? this.enabled,
+        order: order ?? this.order,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'url': url,
+        'backupUrl': backupUrl,
+        'category': category,
+        'subtitle': subtitle,
+        'enabled': enabled,
+        'order': order,
+      };
+
+  factory RadioStationConfig.fromJson(Map<String, dynamic> map) =>
+      RadioStationConfig(
+        id: map['id'] as String? ?? '',
+        name: map['name'] as String? ?? '',
+        url: map['url'] as String? ?? '',
+        backupUrl: map['backupUrl'] as String? ?? '',
+        category: map['category'] as String? ?? 'famous',
+        subtitle: map['subtitle'] as String? ?? '',
+        enabled: map['enabled'] as bool? ?? true,
+        order: (map['order'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -570,37 +671,186 @@ class AthrCloudSync extends ChangeNotifier {
   static const List<AdhanVoiceItem> builtInAdhanVoices = [
     AdhanVoiceItem(
       id: 'makkah',
-      name: 'أذان الحرم المكي',
-      url: 'https://www.islamcan.com/audio/adhan/azan1.mp3',
-      sourceUrl: 'https://www.islamcan.com/audio/adhan/azan1.mp3',
-      durationSec: 185,
-      sizeBytes: 670770,
+      name: 'أذان الحرم المكي — الشيخ علي ملا',
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/047--.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/047--.mp3',
+      durationSec: 207,
+      sizeBytes: 414302,
+      version: 2,
       autoDownload: true,
       isDefault: true,
       order: 0,
-      attribution: 'IslamCan Public Adhan Archive',
+      attribution: 'Archive.org — أذان الملا مكة المكرمة',
     ),
     AdhanVoiceItem(
       id: 'afasy',
       name: 'مشاري راشد العفاسي',
-      url: 'https://www.islamcan.com/audio/adhan/azan2.mp3',
-      sourceUrl: 'https://www.islamcan.com/audio/adhan/azan2.mp3',
-      durationSec: 170,
-      sizeBytes: 558644,
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/038-1.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/038-1.mp3',
+      durationSec: 187,
+      sizeBytes: 1567897,
+      version: 3,
       autoDownload: true,
       order: 1,
-      attribution: 'IslamCan Public Adhan Archive',
+      attribution: 'Archive.org — الشيخ مشاري راشد العفاسي',
     ),
     AdhanVoiceItem(
       id: 'minshawi',
       name: 'محمد صديق المنشاوي',
-      url: 'https://dl2.islamweb.net/Audio3/Adan/4032.mp3',
-      sourceUrl: 'https://dl2.islamweb.net/Audio3/Adan/4032.mp3',
-      durationSec: 155,
-      sizeBytes: 503264,
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/048-.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/048-.mp3',
+      durationSec: 279,
+      sizeBytes: 557845,
+      version: 2,
       autoDownload: false,
       order: 2,
-      attribution: 'Islamweb Audio Archive',
+      attribution: 'Archive.org — الشيخ محمد صديق المنشاوي',
+    ),
+    AdhanVoiceItem(
+      id: 'madinah',
+      name: 'أذان المسجد النبوي الشريف',
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/018-.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/018-.mp3',
+      durationSec: 314,
+      sizeBytes: 627167,
+      version: 2,
+      autoDownload: false,
+      order: 3,
+      attribution: 'Archive.org — أذان الحرم المدني',
+    ),
+    AdhanVoiceItem(
+      id: 'aqsa',
+      name: 'أذان المسجد الأقصى — ناجي قزاز',
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/045--.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/045--.mp3',
+      durationSec: 217,
+      sizeBytes: 433801,
+      version: 2,
+      autoDownload: false,
+      order: 4,
+      attribution: 'Archive.org — أذان المسجد الأقصى',
+    ),
+    AdhanVoiceItem(
+      id: 'abdulbasit',
+      name: 'عبد الباسط عبد الصمد',
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/041--.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/041--.mp3',
+      durationSec: 233,
+      sizeBytes: 465224,
+      version: 2,
+      autoDownload: false,
+      order: 5,
+      attribution: 'Archive.org — أذان القاهرة عبد الباسط',
+    ),
+    AdhanVoiceItem(
+      id: 'refaat',
+      name: 'محمد رفعت',
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/042--.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/042--.mp3',
+      durationSec: 235,
+      sizeBytes: 470962,
+      version: 2,
+      autoDownload: false,
+      order: 6,
+      attribution: 'Archive.org — أذان القاهرة محمد رفعت',
+    ),
+    AdhanVoiceItem(
+      id: 'hosary',
+      name: 'محمود خليل الحصري',
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/044--.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/044--.mp3',
+      durationSec: 159,
+      sizeBytes: 318554,
+      version: 2,
+      autoDownload: false,
+      order: 7,
+      attribution: 'Archive.org — أذان القاهرة الحصري',
+    ),
+    AdhanVoiceItem(
+      id: 'banna',
+      name: 'محمود علي البنا',
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/043--.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/043--.mp3',
+      durationSec: 185,
+      sizeBytes: 370028,
+      version: 2,
+      autoDownload: false,
+      order: 8,
+      attribution: 'Archive.org — أذان القاهرة البنا',
+    ),
+    AdhanVoiceItem(
+      id: 'mustafa_ismail',
+      name: 'مصطفى إسماعيل',
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/068-.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/068-.mp3',
+      durationSec: 200,
+      sizeBytes: 799586,
+      version: 2,
+      autoDownload: false,
+      order: 9,
+      attribution: 'Archive.org — الشيخ مصطفى إسماعيل',
+    ),
+    AdhanVoiceItem(
+      id: 'shaisha',
+      name: 'أبو العينين شعيشع',
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/071--.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/071--.mp3',
+      durationSec: 268,
+      sizeBytes: 536648,
+      version: 2,
+      autoDownload: false,
+      order: 10,
+      attribution: 'Archive.org — الشيخ أبو العينين شعيشع',
+    ),
+    AdhanVoiceItem(
+      id: 'nainaa',
+      name: 'أحمد نعينع (أذان الفجر)',
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/035-.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/035-.mp3',
+      durationSec: 237,
+      sizeBytes: 473107,
+      version: 2,
+      autoDownload: false,
+      order: 11,
+      attribution: 'Archive.org — أذان الفجر أحمد نعينع',
+    ),
+    AdhanVoiceItem(
+      id: 'rajhi',
+      name: 'مؤذن جامع الراجحي بالرياض',
+      url:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/089-1.mp3',
+      sourceUrl:
+          'https://archive.org/download/90---azan---90---azan--many----sound----mp3---alazan/089-1.mp3',
+      durationSec: 176,
+      sizeBytes: 352799,
+      version: 2,
+      autoDownload: false,
+      order: 12,
+      attribution: 'Archive.org — جامع الراجحي بالرياض',
     ),
   ];
 
@@ -624,11 +874,19 @@ class AthrCloudSync extends ChangeNotifier {
     ),
     ReciterItem(
       id: 'basit',
-      name: 'عبدالباسط عبدالصمد',
+      name: 'عبد الباسط عبد الصمد',
       baseUrl: 'https://server7.mp3quran.net/basit/',
       riwaya: 'حفص عن عاصم',
       kind: 'مرتل',
       order: 2,
+    ),
+    ReciterItem(
+      id: 'basit_mujawwad',
+      name: 'عبد الباسط عبد الصمد (مجود)',
+      baseUrl: 'https://server7.mp3quran.net/basit/Almusshaf-Al-Mojawwad/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مجود',
+      order: 3,
     ),
     ReciterItem(
       id: 'afasy',
@@ -636,7 +894,39 @@ class AthrCloudSync extends ChangeNotifier {
       baseUrl: 'https://server8.mp3quran.net/afs/',
       riwaya: 'حفص عن عاصم',
       kind: 'مرتل',
-      order: 3,
+      order: 4,
+    ),
+    ReciterItem(
+      id: 'qatami',
+      name: 'ناصر القطامي',
+      baseUrl: 'https://server6.mp3quran.net/qtm/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 5,
+    ),
+    ReciterItem(
+      id: 'dosari',
+      name: 'ياسر الدوسري',
+      baseUrl: 'https://server11.mp3quran.net/yasser/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 6,
+    ),
+    ReciterItem(
+      id: 'sudais',
+      name: 'عبد الرحمن السديس',
+      baseUrl: 'https://server11.mp3quran.net/sds/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 7,
+    ),
+    ReciterItem(
+      id: 'shuraim',
+      name: 'سعود الشريم',
+      baseUrl: 'https://server7.mp3quran.net/shur/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 8,
     ),
     ReciterItem(
       id: 'maher',
@@ -644,7 +934,167 @@ class AthrCloudSync extends ChangeNotifier {
       baseUrl: 'https://server12.mp3quran.net/maher/',
       riwaya: 'حفص عن عاصم',
       kind: 'مرتل',
-      order: 4,
+      order: 9,
+    ),
+    ReciterItem(
+      id: 'ghamdi',
+      name: 'سعد الغامدي',
+      baseUrl: 'https://server7.mp3quran.net/s_gmd/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 10,
+    ),
+    ReciterItem(
+      id: 'ajmi',
+      name: 'أحمد بن علي العجمي',
+      baseUrl: 'https://server10.mp3quran.net/ajm/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 11,
+    ),
+    ReciterItem(
+      id: 'banna',
+      name: 'محمود علي البنا',
+      baseUrl: 'https://server8.mp3quran.net/bna/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 12,
+    ),
+    ReciterItem(
+      id: 'tablawi',
+      name: 'محمد محمود الطبلاوي',
+      baseUrl: 'https://server12.mp3quran.net/tblawi/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 13,
+    ),
+    ReciterItem(
+      id: 'juhany',
+      name: 'عبد الله عواد الجهني',
+      baseUrl: 'https://server13.mp3quran.net/jhn/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 14,
+    ),
+    ReciterItem(
+      id: 'baleela',
+      name: 'بندر بليلة',
+      baseUrl: 'https://server6.mp3quran.net/balilah/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 15,
+    ),
+    ReciterItem(
+      id: 'ayyub',
+      name: 'محمد أيوب',
+      baseUrl: 'https://server8.mp3quran.net/ayyub/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 16,
+    ),
+    ReciterItem(
+      id: 'hudhaifi',
+      name: 'علي الحذيفي',
+      baseUrl: 'https://server9.mp3quran.net/hthfi/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 17,
+    ),
+    ReciterItem(
+      id: 'jibreel',
+      name: 'محمد جبريل',
+      baseUrl: 'https://server8.mp3quran.net/jbrl/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 18,
+    ),
+    ReciterItem(
+      id: 'rifai',
+      name: 'هاني الرفاعي',
+      baseUrl: 'https://server8.mp3quran.net/hani/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 19,
+    ),
+    ReciterItem(
+      id: 'shatri',
+      name: 'أبو بكر الشاطري',
+      baseUrl: 'https://server11.mp3quran.net/shatri/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 20,
+    ),
+    ReciterItem(
+      id: 'basfar',
+      name: 'عبد الله بصفر',
+      baseUrl: 'https://server6.mp3quran.net/bsfr/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 21,
+    ),
+    ReciterItem(
+      id: 'akhdar',
+      name: 'إبراهيم الأخضر',
+      baseUrl: 'https://server6.mp3quran.net/akdr/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 22,
+    ),
+    ReciterItem(
+      id: 'luhaidan',
+      name: 'محمد اللحيدان',
+      baseUrl: 'https://server8.mp3quran.net/lhdan/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 23,
+    ),
+    ReciterItem(
+      id: 'matrood',
+      name: 'عبد الله المطرود',
+      baseUrl: 'https://server8.mp3quran.net/mtrod/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 24,
+    ),
+    ReciterItem(
+      id: 'soufi',
+      name: 'عبد الرشيد صوفي',
+      baseUrl: 'https://server16.mp3quran.net/soufi/Rewayat-Hafs-A-n-Assem/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 25,
+    ),
+    ReciterItem(
+      id: 'budair',
+      name: 'صلاح البدير',
+      baseUrl: 'https://server6.mp3quran.net/s_bud/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 26,
+    ),
+    ReciterItem(
+      id: 'bukhatir',
+      name: 'صلاح بو خاطر',
+      baseUrl: 'https://server8.mp3quran.net/bu_khtr/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 27,
+    ),
+    ReciterItem(
+      id: 'tunaiji',
+      name: 'خليفة الطنيجي',
+      baseUrl: 'https://server12.mp3quran.net/tnjy/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 28,
+    ),
+    ReciterItem(
+      id: 'ibrahim_dosari',
+      name: 'إبراهيم الدوسري',
+      baseUrl: 'https://server10.mp3quran.net/ibrahim_dosri/Rewayat-Hafs-A-n-Assem/',
+      riwaya: 'حفص عن عاصم',
+      kind: 'مرتل',
+      order: 29,
     ),
   ];
 
@@ -667,10 +1117,157 @@ class AthrCloudSync extends ChangeNotifier {
   List<AdhanVoiceItem> get allAdhanVoicesForAdmin =>
       List.unmodifiable(_adhanVoices);
 
+  static const List<RadioStationConfig> builtInRadioStations = [
+    RadioStationConfig(
+      id: 'cairo_quran',
+      name: 'إذاعة القرآن الكريم — القاهرة',
+      url: 'https://stream.radiojar.com/8s5u5tpdtwzuv',
+      backupUrl: 'https://backup.qurango.net/radio/tarateel',
+      category: 'classic',
+      subtitle: 'البث المباشر لإذاعة القرآن الكريم من القاهرة',
+      order: 0,
+    ),
+    RadioStationConfig(
+      id: 'khashia',
+      name: 'إذاعة تلاوات خاشعة ومؤثرة',
+      url: 'https://backup.qurango.net/radio/salma',
+      category: 'general',
+      subtitle: 'باقة مختارة من التلاوات الخاشعة على مدار الساعة',
+      order: 1,
+    ),
+    RadioStationConfig(
+      id: 'abdulbasit_mojawwad',
+      name: 'الشيخ عبد الباسط عبد الصمد (المجود)',
+      url: 'https://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad',
+      backupUrl: 'https://backup.qurango.net/radio/abdulbasit_abdulsamad',
+      category: 'classic',
+      subtitle: 'تلاوات الزمن الجميل — المصحف المجود',
+      order: 2,
+    ),
+    RadioStationConfig(
+      id: 'abdulbasit_murattal',
+      name: 'الشيخ عبد الباسط عبد الصمد (المرتل)',
+      url: 'https://backup.qurango.net/radio/abdulbasit_abdulsamad',
+      category: 'classic',
+      subtitle: 'المصحف المرتل — إذاعة متواصلة',
+      order: 3,
+    ),
+    RadioStationConfig(
+      id: 'minshawi_radio',
+      name: 'الشيخ محمد صديق المنشاوي',
+      url: 'https://backup.qurango.net/radio/mohammed_siddiq_alminshawi',
+      category: 'classic',
+      subtitle: 'من روائع التلاوات الخاشعة — إذاعة متواصلة',
+      order: 4,
+    ),
+    RadioStationConfig(
+      id: 'hussary_radio',
+      name: 'الشيخ محمود خليل الحصري',
+      url: 'https://backup.qurango.net/radio/mahmoud_khalil_alhussary',
+      category: 'classic',
+      subtitle: 'إذاعة الشيخ الحصري — قراءة متقنة',
+      order: 5,
+    ),
+    RadioStationConfig(
+      id: 'banna_mojawwad',
+      name: 'الشيخ محمود علي البنا (المجود)',
+      url: 'https://backup.qurango.net/radio/mahmoud_ali__albanna_mojawwad',
+      category: 'classic',
+      subtitle: 'روائع التجويد الكلاسيكي',
+      order: 6,
+    ),
+    RadioStationConfig(
+      id: 'tablawi_radio',
+      name: 'الشيخ محمد محمود الطبلاوي',
+      url: 'https://backup.qurango.net/radio/mohammad_altablaway',
+      category: 'classic',
+      subtitle: 'من أعلام التلاوة المصرية',
+      order: 7,
+    ),
+    RadioStationConfig(
+      id: 'jibreel_radio',
+      name: 'الشيخ محمد جبريل',
+      url: 'https://backup.qurango.net/radio/mohammed_jibreel',
+      category: 'classic',
+      subtitle: 'تلاوات وختمات خاشعة',
+      order: 8,
+    ),
+    RadioStationConfig(
+      id: 'qatami_radio',
+      name: 'الشيخ ناصر القطامي',
+      url: 'https://backup.qurango.net/radio/nasser_alqatami',
+      category: 'famous',
+      subtitle: 'إذاعة الشيخ ناصر القطامي',
+      order: 9,
+    ),
+    RadioStationConfig(
+      id: 'dosari_radio',
+      name: 'الشيخ ياسر الدوسري',
+      url: 'https://backup.qurango.net/radio/yasser_aldosari',
+      category: 'famous',
+      subtitle: 'إذاعة الشيخ ياسر الدوسري',
+      order: 10,
+    ),
+    RadioStationConfig(
+      id: 'sudais_radio',
+      name: 'الشيخ عبد الرحمن السديس',
+      url: 'https://backup.qurango.net/radio/abdulrahman_alsudaes',
+      category: 'famous',
+      subtitle: 'إمام الحرم المكي الشريف',
+      order: 11,
+    ),
+    RadioStationConfig(
+      id: 'shuraim_radio',
+      name: 'الشيخ سعود الشريم',
+      url: 'https://backup.qurango.net/radio/saud_alshuraim',
+      category: 'famous',
+      subtitle: 'تلاوات الحرم المكي',
+      order: 12,
+    ),
+    RadioStationConfig(
+      id: 'muaiqly_radio',
+      name: 'الشيخ ماهر المعيقلي',
+      url: 'https://backup.qurango.net/radio/maher',
+      category: 'famous',
+      subtitle: 'إذاعة الشيخ ماهر المعيقلي',
+      order: 13,
+    ),
+    RadioStationConfig(
+      id: 'ajmy_radio',
+      name: 'الشيخ أحمد بن علي العجمي',
+      url: 'https://backup.qurango.net/radio/ahmad_alajmy',
+      category: 'famous',
+      subtitle: 'إذاعة الشيخ أحمد العجمي',
+      order: 14,
+    ),
+    RadioStationConfig(
+      id: 'afasy_radio',
+      name: 'الشيخ مشاري راشد العفاسي',
+      url: 'https://backup.qurango.net/radio/mishary_alafasi',
+      category: 'famous',
+      subtitle: 'إذاعة الشيخ مشاري العفاسي',
+      order: 15,
+    ),
+    RadioStationConfig(
+      id: 'ghamdi_radio',
+      name: 'الشيخ سعد الغامدي',
+      url: 'https://backup.qurango.net/radio/saad_alghamdi',
+      category: 'famous',
+      subtitle: 'إذاعة الشيخ سعد الغامدي',
+      order: 16,
+    ),
+  ];
+
   List<ReciterItem> _reciters = [...builtInReciters];
   List<ReciterItem> get reciters =>
       List.unmodifiable(_reciters.where((r) => r.enabled));
   List<ReciterItem> get allRecitersForAdmin => List.unmodifiable(_reciters);
+
+  List<RadioStationConfig> _radioStations = [...builtInRadioStations];
+  List<RadioStationConfig> get radioStations =>
+      List.unmodifiable(_radioStations.where((r) => r.enabled));
+  List<RadioStationConfig> get allRadioStationsForAdmin =>
+      List.unmodifiable(_radioStations);
 
   List<InAppNoticeItem> _inbox = [];
   List<InAppNoticeItem> get inbox => List.unmodifiable(_inbox);
@@ -756,6 +1353,20 @@ class AthrCloudSync extends ChangeNotifier {
       } catch (_) {}
     }
 
+    final radiosRaw = p.getString('cloud_radio_stations_v1');
+    if (radiosRaw != null && radiosRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(radiosRaw) as List;
+        _radioStations = _mergeRadios(
+          decoded
+              .whereType<Map>()
+              .map((e) =>
+                  RadioStationConfig.fromJson(Map<String, dynamic>.from(e)))
+              .toList(),
+        );
+      } catch (_) {}
+    }
+
     final inboxRaw = p.getString('athr_inbox_v1');
     if (inboxRaw != null && inboxRaw.isNotEmpty) {
       try {
@@ -817,6 +1428,7 @@ class AthrCloudSync extends ChangeNotifier {
         _safeGet(db.collection('content').doc('tasbih_config')),
         _safeGet(db.collection('content').doc('hisn_meta')),
         _safeGet(db.collection('settings').doc('contact')),
+        _safeGet(db.collection('content').doc('radio_stations')),
       ]);
 
       final p = _prefs ?? await SharedPreferences.getInstance();
@@ -867,6 +1479,23 @@ class AthrCloudSync extends ChangeNotifier {
         await p.setString(
           'cloud_reciters_v1',
           jsonEncode(_reciters.map((r) => r.toJson()).toList()),
+        );
+      }
+
+      if (docs.length > 10 &&
+          docs[10]?.data() != null &&
+          docs[10]!.data()!['published'] != false) {
+        final rawRad = (docs[10]!.data()!['items'] as List?) ?? [];
+        final parsed = rawRad
+            .whereType<Map>()
+            .map((e) =>
+                RadioStationConfig.fromJson(Map<String, dynamic>.from(e)))
+            .where((r) => r.id.isNotEmpty && r.url.isNotEmpty)
+            .toList();
+        _radioStations = _mergeRadios(parsed);
+        await p.setString(
+          'cloud_radio_stations_v1',
+          jsonEncode(_radioStations.map((r) => r.toJson()).toList()),
         );
       }
 
@@ -975,18 +1604,25 @@ class AthrCloudSync extends ChangeNotifier {
       if (!_fcmBound) {
         _fcmBound = true;
         FirebaseMessaging.onMessage.listen((msg) {
+          final title = msg.notification?.title ??
+              (msg.data['title'] as String? ?? 'أثر لا ينقطع');
+          final body = msg.notification?.body ??
+              (msg.data['body'] as String? ?? '');
           addInboxNotice(
             InAppNoticeItem(
               id: msg.messageId ?? '${DateTime.now().millisecondsSinceEpoch}',
-              title: msg.notification?.title ??
-                  (msg.data['title'] as String? ?? 'أثر لا ينقطع'),
-              body: msg.notification?.body ??
-                  (msg.data['body'] as String? ?? ''),
+              title: title,
+              body: body,
               createdAt: DateTime.now(),
               route: msg.data['type'] as String?,
               targetId: msg.data['roomId'] as String? ??
                   msg.data['caseId'] as String?,
             ),
+          );
+          PlatformBridge.sendTestNotification(
+            title: title,
+            body: body,
+            channelId: 'athr_general',
           );
         });
         FirebaseMessaging.onMessageOpenedApp.listen((msg) {
@@ -1005,6 +1641,18 @@ class AthrCloudSync extends ChangeNotifier {
         messaging.onTokenRefresh.listen(_saveFcmToken);
       }
       final token = await messaging.getToken();
+      if (token != null && token.length > 20) {
+        await _saveFcmToken(token);
+      }
+    } catch (_) {}
+  }
+
+  /// Re-registers the current device's FCM token under the active FirebaseAuth UID
+  /// (essential after switching from anonymous user to Admin account).
+  Future<void> ensureFcmTokenRegistered() async {
+    if (!PlatformBridge.isAndroid) return;
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
       if (token != null && token.length > 20) {
         await _saveFcmToken(token);
       }
@@ -1261,6 +1909,7 @@ class AthrCloudSync extends ChangeNotifier {
       await tmp.rename(target.path);
       _memorialConfig = MemorialRemoteConfig(
         enabled: _memorialConfig.enabled,
+        showHomeCard: _memorialConfig.showHomeCard,
         title: _memorialConfig.title,
         subtitle: _memorialConfig.subtitle,
         charityLine: _memorialConfig.charityLine,
@@ -1330,6 +1979,17 @@ class AthrCloudSync extends ChangeNotifier {
   List<ReciterItem> _mergeReciters(List<ReciterItem> remote) {
     final byId = <String, ReciterItem>{
       for (final b in builtInReciters) b.id: b,
+    };
+    for (final r in remote) {
+      byId[r.id] = r;
+    }
+    final list = byId.values.toList()..sort((a, b) => a.order.compareTo(b.order));
+    return list;
+  }
+
+  List<RadioStationConfig> _mergeRadios(List<RadioStationConfig> remote) {
+    final byId = <String, RadioStationConfig>{
+      for (final b in builtInRadioStations) b.id: b,
     };
     for (final r in remote) {
       byId[r.id] = r;

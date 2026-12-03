@@ -6,9 +6,11 @@ import 'package:qcf_quran/qcf_quran.dart' as qcf;
 import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
+import '../core/widgets/athr_mini_player.dart';
 import 'daily_wird.dart';
 import 'mushaf_reader.dart';
 import 'quran.dart';
+import 'quran_radio.dart';
 
 class QuranIndexPage extends StatefulWidget {
   const QuranIndexPage({super.key, this.initialTab = 0});
@@ -26,6 +28,7 @@ class _QuranIndexPageState extends State<QuranIndexPage>
   final TextEditingController _surahCtrl = TextEditingController();
   final TextEditingController _verseCtrl = TextEditingController();
   String _surahQuery = '';
+  String _surahPlaceFilter = 'all'; // all, makkah, madinah
   String _verseQuery = '';
   List<QuranSearchHit> _verseHits = [];
   QuranCorpus? _corpus;
@@ -81,9 +84,20 @@ class _QuranIndexPageState extends State<QuranIndexPage>
         final lastSurah = (qcf.getPageData(lastPage).first['surah'] as num).toInt();
 
         return Scaffold(
+          bottomNavigationBar: const AthrMiniPlayerBar(),
           appBar: AppBar(
             title: const Text('فهرس القرآن الكريم'),
             actions: [
+              IconButton(
+                tooltip: 'راديو القرآن الكريم',
+                icon: const Icon(Icons.radio_rounded),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const QuranRadioPage(),
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: 'اذهب إلى صفحة',
                 icon: const Icon(Icons.pin_outlined),
@@ -185,99 +199,212 @@ class _QuranIndexPageState extends State<QuranIndexPage>
 
   Widget _buildSurahTab() {
     final normalizedQuery = QuranCorpus.normalizeForSearch(_surahQuery);
+    final lastPage = settings.lastMushafPage;
+    final lastSurah =
+        (qcf.getPageData(lastPage).first['surah'] as num).toInt();
+
     final surahs = List.generate(114, (index) {
       final num = index + 1;
       final name = qcf.getSurahNameArabic(num);
       final count = _corpus != null
           ? _corpus!.surahs[index].count
           : qcf.getVerseCount(num);
-      final place = qcf.getPlaceOfRevelation(num) == 'Makkah' ? 'مكية' : 'مدنية';
+      final isMakkah = qcf.getPlaceOfRevelation(num) == 'Makkah';
+      final place = isMakkah ? 'مكية' : 'مدنية';
       final startPage = qcf.getPageNumber(num, 1);
       return (
         number: num,
         name: name,
         count: count,
         place: place,
+        isMakkah: isMakkah,
         page: startPage,
       );
     }).where((s) {
+      if (_surahPlaceFilter == 'makkah' && !s.isMakkah) return false;
+      if (_surahPlaceFilter == 'madinah' && s.isMakkah) return false;
       if (normalizedQuery.isEmpty) return true;
       return QuranCorpus.normalizeForSearch(s.name).contains(normalizedQuery) ||
           '${s.number}' == _surahQuery;
     }).toList();
 
+    const quickSurahs = <(String label, int surahNum)>[
+      ('البقرة', 2),
+      ('الكهف', 18),
+      ('يس', 36),
+      ('الرحمن', 55),
+      ('الواقعة', 56),
+      ('الملك', 67),
+    ];
+
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
           child: TextField(
             controller: _surahCtrl,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
+              isDense: true,
               hintText: 'ابحث باسم السورة أو رقمها (1 - 114)',
-              prefixIcon: Icon(Icons.search_rounded),
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _surahQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear_rounded),
+                      onPressed: () {
+                        _surahCtrl.clear();
+                        setState(() => _surahQuery = '');
+                      },
+                    )
+                  : null,
             ),
             onChanged: (v) => setState(() => _surahQuery = v.trim()),
           ),
         ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          child: Row(
+            children: [
+              ChoiceChip(
+                label: const Text('الكل (114)', style: TextStyle(fontSize: 12)),
+                selected: _surahPlaceFilter == 'all',
+                onSelected: (_) => setState(() => _surahPlaceFilter = 'all'),
+              ),
+              const SizedBox(width: 6),
+              ChoiceChip(
+                label: const Text('مكية (86)', style: TextStyle(fontSize: 12)),
+                selected: _surahPlaceFilter == 'makkah',
+                onSelected: (_) =>
+                    setState(() => _surahPlaceFilter = 'makkah'),
+              ),
+              const SizedBox(width: 6),
+              ChoiceChip(
+                label: const Text('مدنية (28)', style: TextStyle(fontSize: 12)),
+                selected: _surahPlaceFilter == 'madinah',
+                onSelected: (_) =>
+                    setState(() => _surahPlaceFilter = 'madinah'),
+              ),
+              const SizedBox(width: 10),
+              for (final q in quickSurahs) ...[
+                ActionChip(
+                  avatar: const Icon(
+                    Icons.bolt_rounded,
+                    size: 14,
+                    color: AthrPalette.goldDark,
+                  ),
+                  label: Text(q.$1, style: const TextStyle(fontSize: 12)),
+                  onPressed: () => _openPage(qcf.getPageNumber(q.$2, 1)),
+                ),
+                const SizedBox(width: 6),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: GridView.builder(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 18),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.24,
+            ),
             itemCount: surahs.length,
             itemBuilder: (context, i) {
               final s = surahs[i];
-              return Card(
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 4,
-                  ),
-                  leading: _SurahOctagonBadge(number: s.number),
-                  title: Text(
-                    'سورة ${s.name}',
-                    style: const TextStyle(
-                      fontFamily: 'Amiri',
-                      fontSize: 21,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  subtitle: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AthrPalette.gold.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          s.place,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
+              final isCurrent = s.number == lastSurah;
+              return SatinCard(
+                darkAccent: isCurrent,
+                padding: const EdgeInsets.all(11),
+                onTap: () => _openPage(s.page),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _SurahOctagonBadge(number: s.number),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: s.isMakkah
+                                ? AthrPalette.gold.withValues(alpha: 0.16)
+                                : AthrPalette.petroleum.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            s.place,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: isCurrent
+                                  ? AthrPalette.goldLight
+                                  : null,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text('${s.count} آية'),
-                    ],
-                  ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'ص ${s.page}',
-                        style: const TextStyle(
+                      ],
+                    ),
+                    const Spacer(),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'سورة ${s.name}',
+                        style: TextStyle(
+                          fontFamily: 'Amiri',
+                          fontSize: 22,
                           fontWeight: FontWeight.bold,
-                          color: AthrPalette.goldDark,
+                          color: isCurrent ? AthrPalette.goldLight : null,
                         ),
                       ),
-                      const Icon(Icons.chevron_left_rounded, size: 18),
-                    ],
-                  ),
-                  onTap: () => _openPage(s.page),
+                    ),
+                    const Spacer(),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '${s.count} آية',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: isCurrent
+                                ? AthrPalette.inkDark.withValues(alpha: 0.84)
+                                : null,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isCurrent
+                                ? AthrPalette.goldLight.withValues(alpha: 0.18)
+                                : AthrPalette.gold.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: AthrPalette.gold.withValues(alpha: 0.28),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Text(
+                            'ص ${s.page}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: isCurrent
+                                  ? AthrPalette.goldLight
+                                  : AthrPalette.goldDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               );
             },

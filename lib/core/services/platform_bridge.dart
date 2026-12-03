@@ -139,6 +139,15 @@ class PlatformBridge {
     } catch (_) {}
   }
 
+  static Future<String?> consumePostAdhanDua() async {
+    if (!isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<String>('consumePostAdhanDua');
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<int> scheduleAlarms(List<ScheduledAlarmSpec> specs) async {
     if (!isAndroid) return 0;
     try {

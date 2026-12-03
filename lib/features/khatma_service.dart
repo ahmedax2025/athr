@@ -129,7 +129,16 @@ class KhatmaService {
         await Firebase.initializeApp();
       }
       final auth = FirebaseAuth.instance;
-      if (auth.currentUser == null) {
+      var user = auth.currentUser;
+      if (user == null) {
+        try {
+          user = await auth.authStateChanges().first.timeout(
+                const Duration(seconds: 2),
+                onTimeout: () => auth.currentUser,
+              );
+        } catch (_) {}
+      }
+      if (user == null) {
         await auth.signInAnonymously();
       }
       instance = KhatmaService._(auth, FirebaseFirestore.instance);
@@ -229,7 +238,22 @@ class KhatmaService {
         ? cleanDedications.map((m) => m['name'] as String).join(' و ')
         : dedicatedTo.trim();
 
-    final room = rooms.doc();
+    final rnd = DateTime.now().microsecondsSinceEpoch;
+    var code = '${100000 + (rnd % 900000)}';
+    for (var attempt = 0; attempt < 5; attempt++) {
+      final candidate = '${100000 + ((rnd + attempt * 7919) % 900000)}';
+      try {
+        final snap = await rooms.doc(candidate).get();
+        if (!snap.exists) {
+          code = candidate;
+          break;
+        }
+      } catch (_) {
+        code = candidate;
+        break;
+      }
+    }
+    final room = rooms.doc(code);
     final batch = db.batch();
     final initialParts = auto ? List.generate(30, (i) => i + 1) : <int>[];
     final initialAssignments = auto
@@ -266,12 +290,12 @@ class KhatmaService {
       'completed': <int>[],
       'slot': 0,
       'joinedAt': FieldValue.serverTimestamp(),
-    });
-    batch.set(room.collection('activity').doc(), {
-      'text': 'أنشأ ${name.trim()} الختمة الجماعية',
-      'createdAt': FieldValue.serverTimestamp(),
+      'lastActiveAt': FieldValue.serverTimestamp(),
     });
     await batch.commit();
+    try {
+      await _logActivity(room.id, 'أنشأ ${name.trim()} الختمة الجماعية');
+    } catch (_) {}
     return room.id;
   }
 
@@ -816,7 +840,25 @@ class KhatmaService {
     await room.update({'deadline': Timestamp.fromDate(newDeadline)});
   }
 
-  Future<void> remind(String code, String recipient) async {
+  final Set<String> _touchedCodes = {};
+
+  Future<void> touchLastActive(String code) async {
+    if (_touchedCodes.contains(code)) return;
+    _touchedCodes.add(code);
+    try {
+      await rooms
+          .doc(code)
+          .collection('members')
+          .doc(uid)
+          .update({'lastActiveAt': FieldValue.serverTimestamp()});
+    } catch (_) {}
+  }
+
+  Future<void> remind(
+    String code,
+    String recipient, {
+    String? customMessage,
+  }) async {
     final room = rooms.doc(code);
     final data = (await room.get()).data();
     if (data == null ||
@@ -839,6 +881,22 @@ class KhatmaService {
         'sentAt': FieldValue.serverTimestamp(),
       });
     });
+    final msg = (customMessage ?? '').trim().isNotEmpty
+        ? customMessage!.trim()
+        : 'نذكّرك بلطف بإتمام وردك في ختمة «${data['title'] ?? 'الختمة'}»';
+    try {
+      await db
+          .collection('users')
+          .doc(recipient)
+          .collection('khatmaNotifications')
+          .add({
+        'title': 'تذكير من مالك الختمة · ${data['title'] ?? ''}',
+        'body': msg,
+        'read': false,
+        'khatmaCode': code,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {}
   }
 
   /// Atomically completes an assigned part, returning whether all 30 parts
@@ -880,6 +938,14 @@ class KhatmaService {
     return completedAll;
   }
 
+  Future<void> updateDeadline(String code, DateTime newDeadline) async {
+    final room = rooms.doc(code);
+    await room.update({'deadline': Timestamp.fromDate(newDeadline)});
+    try {
+      await _logActivity(code, 'تم تحديث موعد انتهاء الختمة');
+    } catch (_) {}
+  }
+
   Future<void> close(String code) async {
     final room = rooms.doc(code);
     final data = (await room.get()).data();
@@ -895,8 +961,8 @@ class KhatmaService {
   Future<void> deleteClosed(String code) async {
     final room = rooms.doc(code);
     final data = (await room.get()).data();
-    if (data == null || data['creatorId'] != uid || data['closed'] != true) {
-      throw StateError('أغلق الختمة أولًا قبل حذفها');
+    if (data == null || data['creatorId'] != uid) {
+      throw StateError('مالك الختمة فقط يمكنه حذفها');
     }
     for (final collection in [
       'members',

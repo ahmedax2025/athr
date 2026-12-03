@@ -511,17 +511,27 @@ class _MushafReaderState extends State<MushafReader> {
   final MushafZoomController _zoomCtrl = MushafZoomController();
   PageController? _pageController;
   int _page = 1;
-  bool _fullscreen = false;
+  bool _fullscreen = true;
   bool _isZoomed = false;
-  bool _zoomBarVisible = true;
+  bool _zoomBarVisible = false;
   Timer? _zoomHideTimer;
   double? _brightness;
 
   @override
   void initState() {
     super.initState();
+    _syncSystemUi();
     _init();
-    _scheduleZoomBarHide();
+  }
+
+  void _syncSystemUi() {
+    try {
+      if (_fullscreen) {
+        SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      } else {
+        SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      }
+    } catch (_) {}
   }
 
   void _scheduleZoomBarHide() {
@@ -564,6 +574,9 @@ class _MushafReaderState extends State<MushafReader> {
     if (_brightness != null) {
       PlatformBridge.setReaderBrightness(null);
     }
+    try {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    } catch (_) {}
     super.dispose();
   }
 
@@ -644,9 +657,12 @@ class _MushafReaderState extends State<MushafReader> {
                                     onTapPage: () {
                                       setState(() {
                                         _fullscreen = !_fullscreen;
-                                        _zoomBarVisible = true;
+                                        _zoomBarVisible = !_fullscreen;
                                       });
-                                      _scheduleZoomBarHide();
+                                      _syncSystemUi();
+                                      if (!_fullscreen) {
+                                        _scheduleZoomBarHide();
+                                      }
                                     },
                                     onZoomChanged: (zoomed) {
                                       if (zoomed != _isZoomed && mounted) {

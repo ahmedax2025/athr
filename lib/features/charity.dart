@@ -7,6 +7,22 @@ import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
 import 'khatma_service.dart';
 
+class CharityDocument {
+  const CharityDocument({required this.title, required this.url});
+  final String title;
+  final String url;
+
+  bool get isImage {
+    final lower = url.toLowerCase();
+    return lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp');
+  }
+
+  Map<String, dynamic> toJson() => {'title': title, 'url': url};
+}
+
 class CharityCase {
   const CharityCase({
     required this.id,
@@ -21,6 +37,8 @@ class CharityCase {
     this.priority = 0,
     this.mainImageUrl,
     this.extraImageUrls = const [],
+    this.documents = const [],
+    this.verified = false,
     this.externalUrl,
     this.instapay = '',
     this.vodafoneCash = '',
@@ -40,6 +58,8 @@ class CharityCase {
   final int priority;
   final String? mainImageUrl;
   final List<String> extraImageUrls;
+  final List<CharityDocument> documents;
+  final bool verified;
   final String? externalUrl;
   final String instapay;
   final String vodafoneCash;
@@ -77,6 +97,18 @@ class CharityCase {
         .where((s) => s.trim().isNotEmpty)
         .take(5)
         .toList();
+    final docs = <CharityDocument>[];
+    for (final rawDoc in (d['documents'] as List? ?? const [])) {
+      if (rawDoc is Map) {
+        final u = (rawDoc['url'] ?? '').toString().trim();
+        final t = (rawDoc['title'] ?? 'مستند توثيق').toString().trim();
+        if (u.startsWith('https://')) {
+          docs.add(CharityDocument(title: t.isEmpty ? 'مستند توثيق' : t, url: u));
+        }
+      } else if (rawDoc is String && rawDoc.trim().startsWith('https://')) {
+        docs.add(CharityDocument(title: 'مستند توثيق', url: rawDoc.trim()));
+      }
+    }
     return CharityCase(
       id: doc.id,
       title: (d['title'] as String? ?? 'حالة إنسانية').trim(),
@@ -92,6 +124,8 @@ class CharityCase {
       priority: (d['priority'] as num?)?.toInt() ?? 0,
       mainImageUrl: d['mainImage'] as String? ?? d['imageUrl'] as String?,
       extraImageUrls: extras,
+      documents: docs,
+      verified: (d['verified'] as bool? ?? false) || docs.isNotEmpty,
       externalUrl: d['donationUrl'] as String? ?? d['externalUrl'] as String?,
       instapay: (d['instapay'] as String? ?? '').trim(),
       vodafoneCash: (d['vodafoneCash'] as String? ?? '').trim(),
@@ -192,6 +226,61 @@ class _CharityPageState extends State<CharityPage> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                      child: SatinCard(
+                        darkAccent: true,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: AthrPalette.goldLight
+                                    .withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: AthrPalette.goldLight
+                                      .withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.volunteer_activism_rounded,
+                                color: AthrPalette.goldLight,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'فك كرب · حالات موثّقة',
+                                    style: TextStyle(
+                                      color: AthrPalette.inkDark,
+                                      fontFamily: 'Amiri',
+                                      fontSize: 18.5,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  Text(
+                                    'مراجعة وتوثيق المستندات متاحة داخل تفاصيل كل حالة',
+                                    style: TextStyle(
+                                      color: AthrPalette.goldLight,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 2),
                       child: SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: Row(
@@ -362,15 +451,70 @@ class _CharityPageState extends State<CharityPage> {
                       ),
                     ],
                   ),
-                  if (item.category.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      item.category,
-                      style: TextStyle(
-                        color: AthrPalette.goldDark,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  if (item.verified || item.category.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (item.verified)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color:
+                                  AthrPalette.success.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color:
+                                    AthrPalette.success.withValues(alpha: 0.4),
+                                width: 0.7,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.verified_rounded,
+                                  size: 13,
+                                  color: AthrPalette.success,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  item.documents.isNotEmpty
+                                      ? 'موثّقة (${item.documents.length} مستند)'
+                                      : 'حالة موثّقة',
+                                  style: const TextStyle(
+                                    color: AthrPalette.success,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (item.category.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AthrPalette.gold.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              item.category,
+                              style: const TextStyle(
+                                color: AthrPalette.goldDark,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                   const SizedBox(height: 6),
@@ -512,6 +656,109 @@ class CharityCaseDetailPage extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Text(item.description, style: const TextStyle(height: 1.7)),
+            if (item.verified || item.documents.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              SatinCard(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.verified_user_rounded,
+                          color: AthrPalette.success,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'المستندات والتوثيق',
+                            style: TextStyle(
+                              fontFamily: 'Amiri',
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (item.documents.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: Text(
+                          'تمت مراجعة الحالة والتحقق من صحتها من قِبل الإدارة.',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      )
+                    else ...[
+                      const SizedBox(height: 8),
+                      for (final doc in item.documents)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            doc.isImage
+                                ? Icons.image_outlined
+                                : Icons.description_outlined,
+                            color: AthrPalette.petroleum,
+                          ),
+                          title: Text(
+                            doc.title,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          trailing: TextButton(
+                            onPressed: () {
+                              if (doc.isImage) {
+                                showDialog<void>(
+                                  context: context,
+                                  builder: (ctx) => Dialog(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        AppBar(
+                                          title: Text(doc.title),
+                                          automaticallyImplyLeading: false,
+                                          actions: [
+                                            IconButton(
+                                              icon: const Icon(
+                                                  Icons.close_rounded),
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx),
+                                            ),
+                                          ],
+                                        ),
+                                        InteractiveViewer(
+                                          child: Image.network(
+                                            doc.url,
+                                            fit: BoxFit.contain,
+                                            errorBuilder: (_, _, _) =>
+                                                const Padding(
+                                              padding: EdgeInsets.all(24),
+                                              child: Text(
+                                                  'تعذر تحميل صورة المستند'),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              } else {
+                                launchUrl(
+                                  Uri.parse(doc.url),
+                                  mode: LaunchMode.externalApplication,
+                                );
+                              }
+                            },
+                            child: const Text('عرض'),
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
             if (item.instapay.isNotEmpty ||
                 item.vodafoneCash.isNotEmpty ||
                 item.paymentNote.isNotEmpty) ...[

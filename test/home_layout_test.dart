@@ -20,6 +20,8 @@ void main() {
     await tester.tap(find.byKey(const Key('memorial-heart')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('memorial-heart')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.text('وردك اليوم'), findsOneWidget);
     expect(find.text('عبدالوكيل عبدالسيد محمد'), findsOneWidget);

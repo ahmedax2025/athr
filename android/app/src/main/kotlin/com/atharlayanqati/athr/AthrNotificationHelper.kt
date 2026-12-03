@@ -6,8 +6,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.media.RingtoneManager
 import android.os.Build
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import org.json.JSONArray
@@ -22,56 +26,68 @@ object AthrNotificationHelper {
     private const val KEY_ALARMS = "scheduled_alarms"
     private const val KEY_SNOOZE_IDS = "scheduled_snooze_ids"
     const val CHANNEL_ADHAN = "athr_prayer_adhan"
-    const val CHANNEL_ADHAN_PLAYBACK = "athr_adhan_playback"
-    const val CHANNEL_PRE_POST = "athr_prayer_pre_post"
+    const val CHANNEL_ADHAN_PLAYBACK = "athr_prayer_adhan"
+    const val CHANNEL_PRE_POST = "athr_prayer_adhan"
     const val CHANNEL_WIRD_HISN = "athr_wird_hisn"
     const val CHANNEL_GENERAL = "athr_general"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        // Remove legacy redundant channels so Android Notification Settings stays concise (3 channels total).
+        runCatching { manager.deleteNotificationChannel("athr_adhan_playback") }
+        runCatching { manager.deleteNotificationChannel("athr_prayer_pre_post") }
+        runCatching { manager.deleteNotificationChannel("fcm_fallback_notification_channel") }
         val channels = listOf(
             NotificationChannel(
                 CHANNEL_ADHAN,
                 "الأذان ومواقيت الصلاة",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "تنبيهات دخول وقت الصلاة والأذان"
-                enableVibration(true)
-            },
-            NotificationChannel(
-                CHANNEL_ADHAN_PLAYBACK,
-                "تشغيل الأذان في الخلفية",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "إشعار التحكم وإيقاف صوت الأذان"
-                setSound(null, null)
-                enableVibration(true)
-            },
-            NotificationChannel(
-                CHANNEL_PRE_POST,
-                "تذكيرات الصلاة وقيام الليل",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "تنبيهات ما قبل الصلاة ومتابعة الصلاة وقيام الليل"
+                description = "تنبيهات الأذان ودخول وقت الصلاة وقيام الليل"
                 enableVibration(true)
             },
             NotificationChannel(
                 CHANNEL_WIRD_HISN,
-                "الورد اليومي وحصن المسلم",
-                NotificationManager.IMPORTANCE_DEFAULT
+                "التذكيرات والأذكار",
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "تذكير الورد القرآني وأذكار الصباح والمساء وسورة الكهف"
+                description = "الورد اليومي والأذكار وسورة الكهف"
+                enableVibration(true)
             },
             NotificationChannel(
                 CHANNEL_GENERAL,
-                "تنبيهات أثر لا ينقطع",
-                NotificationManager.IMPORTANCE_DEFAULT
+                "الإشعارات العامة",
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "التنبيهات العامة والختمات"
+                description = "التنبيهات العامة وإشعارات الختمات"
+                enableVibration(true)
             }
         )
         channels.forEach { manager.createNotificationChannel(it) }
+    }
+
+    fun buildLargeAppIcon(context: Context): Bitmap? = runCatching {
+        val drawable = context.packageManager.getApplicationIcon(context.packageName)
+        val bmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, canvas.width, canvas.height)
+        drawable.draw(canvas)
+        bmp
+    }.getOrElse {
+        runCatching {
+            BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+        }.getOrNull()
+    }
+
+    private fun buildVipRemoteViews(
+        context: Context,
+        title: String,
+        body: String
+    ): RemoteViews = RemoteViews(context.packageName, R.layout.athr_vip_notification).apply {
+        setTextViewText(R.id.vip_notif_title, title)
+        setTextViewText(R.id.vip_notif_body, body)
+        buildLargeAppIcon(context)?.let { setImageViewBitmap(R.id.vip_notif_icon, it) }
     }
 
     fun showNotification(
@@ -85,6 +101,9 @@ object AthrNotificationHelper {
         ensureChannels(context)
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (channelId == CHANNEL_ADHAN && title.contains("أذان")) {
+                putExtra("postAdhanPrayer", title)
+            }
         }
         val contentIntent = PendingIntent.getActivity(
             context,
@@ -93,23 +112,27 @@ object AthrNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val largeIcon = buildLargeAppIcon(context)
+        val vipViews = buildVipRemoteViews(context, title, body)
+
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_stat_athr)
+            .setColor(0xFF13383F.toInt())
+            .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
+            .setCustomContentView(vipViews)
+            .setCustomBigContentView(vipViews)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
-            .setPriority(
-                if (channelId == CHANNEL_ADHAN || channelId == CHANNEL_PRE_POST) {
-                    NotificationCompat.PRIORITY_HIGH
-                } else {
-                    NotificationCompat.PRIORITY_DEFAULT
-                }
-            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
 
         if (playSound) {
+            builder.setDefaults(NotificationCompat.DEFAULT_ALL)
             builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+        } else {
+            builder.setSilent(true)
         }
 
         try {
@@ -132,6 +155,7 @@ object AthrNotificationHelper {
 
     fun resolveLocalAudioPath(context: Context, intentPath: String?, muezzinId: String? = null): String? {
         if (!intentPath.isNullOrBlank()) {
+            if (intentPath.startsWith("raw://")) return intentPath
             val f = File(intentPath)
             if (f.exists() && f.length() > 4096L) return f.absolutePath
         }
@@ -214,27 +238,33 @@ object AthrNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val largeIcon = buildLargeAppIcon(context)
+        val vipBody = "هل أتممت صلاة $prayerName الآن؟ سجّل صلاتك بلمسة واحدة في سجل صلواتك."
+        val vipViews = buildVipRemoteViews(context, "موعد صلاة $prayerName — طمئن قلبك", vipBody)
         val builder = NotificationCompat.Builder(context, CHANNEL_PRE_POST)
             .setSmallIcon(R.drawable.ic_stat_athr)
             .setColor(0xFF0E4D57.toInt())
+            .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
+            .setCustomContentView(vipViews)
+            .setCustomBigContentView(vipViews)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setContentTitle(title)
-            .setContentText("هل صليت $prayerName ولا لسة؟ اختر من هنا مباشرة")
+            .setContentTitle("موعد صلاة $prayerName — طمئن قلبك")
+            .setContentText(vipBody)
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
-                    "هل صليت $prayerName ولا لسة؟\nاختر «صليت الحمدلله» لتسجيل صلاتك دون فتح التطبيق، أو «لا لسة» لنذكّرك بلطف بعد ١٥ دقيقة."
+                    "هل أتممت صلاة $prayerName الآن؟\nاختر «أتممت الصلاة ✓» لتسجيلها دون فتح التطبيق، أو «ذكّرني بعد 15 د» للتذكير اللطيف."
                 )
             )
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .addAction(0, "صليت الحمدلله", donePi)
+            .addAction(0, "أتممت الصلاة ✓", donePi)
 
         val canSnooze = snoozeCount < 3 &&
             (nextPrayerMillis <= 0L || (System.currentTimeMillis() + 15L * 60L * 1000L) < (nextPrayerMillis - 60_000L))
         if (canSnooze) {
-            builder.addAction(0, "لا لسة", snoozePi)
+            builder.addAction(0, "ذكّرني بعد 15 د", snoozePi)
         }
 
         if (playSound) {
@@ -485,6 +515,7 @@ object AthrNotificationHelper {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, AthrAlarmReceiver::class.java).apply {
             putExtra("id", id)
+            putExtra("triggerAtMillis", triggerAtMillis)
             putExtra("title", title)
             putExtra("body", body)
             putExtra("channelId", channelId)
@@ -513,7 +544,9 @@ object AthrNotificationHelper {
         }
 
         try {
-            if (kind == "adhan" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            if ((kind == "adhan" || kind == "fajr_verse") &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
+            ) {
                 // setAlarmClock completely bypasses Doze mode on Android & OEM battery killers
                 val showIntent = PendingIntent.getActivity(
                     context,

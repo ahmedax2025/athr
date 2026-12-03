@@ -353,7 +353,11 @@ class _HisnPageState extends State<HisnPage> {
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      appBar: AppBar(title: const Text('حصن المسلم')),
+      appBar: AppBar(
+        title: const Text('حصن المسلم'),
+        backgroundColor: isDark ? null : const Color(0xFF2E4A3E),
+        foregroundColor: isDark ? null : AthrPalette.goldLight,
+      ),
       body: FutureBuilder<HisnCorpus>(
         future: HisnCorpus.load(),
         builder: (context, snapshot) {
@@ -397,10 +401,11 @@ class _HisnPageState extends State<HisnPage> {
             children: [
               // Search Bar
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
                 child: TextField(
                   controller: _searchCtrl,
                   decoration: InputDecoration(
+                    isDense: true,
                     prefixIcon: const Icon(Icons.search_rounded),
                     hintText: 'ابحث في الأبواب أو متن الأذكار...',
                     suffixIcon: _searchCtrl.text.isNotEmpty
@@ -417,9 +422,9 @@ class _HisnPageState extends State<HisnPage> {
                 ),
               ),
 
-              // Quick Access Shortcuts (Morning/Evening, Sleep, Waking, Fav)
+              // Quick Access Shortcuts (Morning/Evening, Sleep, Waking)
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+                padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
                 child: Row(
                   children: [
                     _quickShortcut(
@@ -429,7 +434,7 @@ class _HisnPageState extends State<HisnPage> {
                     ),
                     const SizedBox(width: 8),
                     _quickShortcut(
-                      'النوم',
+                      'أذكار النوم',
                       Icons.nights_stay_outlined,
                       () => _openChapter(allChaptersMap, 28),
                     ),
@@ -567,11 +572,11 @@ class _HisnPageState extends State<HisnPage> {
                               : (doneCount / entries.length).clamp(0.0, 1.0);
 
                           return Padding(
-                            padding: const EdgeInsets.only(bottom: 7),
+                            padding: const EdgeInsets.only(bottom: 9),
                             child: SatinCard(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 9,
+                                horizontal: 14,
+                                vertical: 11,
                               ),
                               onTap: () => _openChapter(allChaptersMap, number),
                               child: Row(
@@ -673,10 +678,10 @@ class _HisnPageState extends State<HisnPage> {
   }
 
   Widget _quickShortcut(String label, IconData icon, VoidCallback onTap) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Expanded(
       child: SatinCard(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        darkAccent: true,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
         borderRadius: AthrRadius.md,
         onTap: onTap,
         child: Row(
@@ -684,8 +689,8 @@ class _HisnPageState extends State<HisnPage> {
           children: [
             Icon(
               icon,
-              size: 15,
-              color: isDark ? AthrPalette.goldLight : AthrPalette.petroleum,
+              size: 15.5,
+              color: AthrPalette.goldLight,
             ),
             const SizedBox(width: 5),
             Flexible(
@@ -694,7 +699,8 @@ class _HisnPageState extends State<HisnPage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 11,
+                  color: AthrPalette.inkDark,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -1051,6 +1057,8 @@ class _HisnReaderState extends State<HisnReader> {
       backgroundColor:
           isDark ? AthrPalette.canvasDark : AthrPalette.canvasLight,
       appBar: AppBar(
+        backgroundColor: isDark ? null : const Color(0xFF2E4A3E),
+        foregroundColor: isDark ? null : AthrPalette.goldLight,
         title: Text(
           current.chapterTitle,
           maxLines: 1,
@@ -1217,10 +1225,10 @@ class _HisnReaderState extends State<HisnReader> {
                                 style: TextStyle(
                                   color: isDark
                                       ? AthrPalette.inkDark
-                                      : AthrPalette.inkLight,
-                                  fontFamily: 'NotoNaskhArabic',
-                                  fontSize: _fontSize,
-                                  height: 1.85,
+                                      : const Color(0xFF1F332B),
+                                  fontFamily: 'Amiri',
+                                  fontSize: _fontSize + 2,
+                                  height: 1.95,
                                 ),
                               ),
                             ),

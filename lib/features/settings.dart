@@ -197,13 +197,6 @@ class AppSettingsPage extends StatelessWidget {
                       value: settings.soundEnabled,
                       onChanged: settings.setSoundEnabled,
                     ),
-                    SwitchListTile(
-                      secondary: const Icon(Icons.favorite_border_rounded),
-                      title: const Text('عرض شاشة الدعاء عند فتح التطبيق'),
-                      subtitle: const Text('يمكنك تغيير هذا الاختيار في أي وقت'),
-                      value: settings.showMemorial,
-                      onChanged: settings.setShowMemorial,
-                    ),
                     ListTile(
                       leading: const Icon(Icons.photo_library_outlined),
                       title: const Text('إعادة عرض الشاشة التذكارية الآن'),

@@ -319,13 +319,13 @@ class _AdminHomeManagerViewState extends State<AdminHomeManagerView> {
     try {
       final db = FirebaseFirestore.instance;
       if (saveRollbackHistory) {
-        await db.collection('content').doc('home_config_prev').set(
+        await db.collection('content').doc('home_layout_prev').set(
               AthrCloudSync.instance.homeConfig.toJson()
                 ..['savedAt'] = FieldValue.serverTimestamp(),
             );
       }
       final updated = _buildUpdatedConfig(_draft.version + 1);
-      await db.collection('content').doc('home_config').set({
+      await db.collection('content').doc('home_layout').set({
         ...updated.toJson(),
         'published': true,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -347,7 +347,7 @@ class _AdminHomeManagerViewState extends State<AdminHomeManagerView> {
     setState(() => _saving = true);
     try {
       final db = FirebaseFirestore.instance;
-      final prev = await db.collection('content').doc('home_config_prev').get();
+      final prev = await db.collection('content').doc('home_layout_prev').get();
       if (!prev.exists || prev.data() == null) {
         if (mounted) showAthrSnack(context, 'لا توجد نسخة سابقة للاسترجاع');
         return;
@@ -355,7 +355,7 @@ class _AdminHomeManagerViewState extends State<AdminHomeManagerView> {
       final prevData = Map<String, dynamic>.from(prev.data()!)
         ..['published'] = true
         ..['updatedAt'] = FieldValue.serverTimestamp();
-      await db.collection('content').doc('home_config').set(prevData);
+      await db.collection('content').doc('home_layout').set(prevData);
       await widget.onAudit('rollback_home_config', 'home_config_prev');
       await AthrCloudSync.instance.syncFromCloud(force: true);
       if (mounted) {
@@ -503,31 +503,44 @@ class _AdminHomeManagerViewState extends State<AdminHomeManagerView> {
           ),
         ),
         const SizedBox(height: 12),
-        const Text(
-          'أقسام الشبكة الرئيسية (تغيير التسمية والظهور والترتيب)',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'أقسام الشبكة الرئيسية (الترتيب والظهور والمحتوى)',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: () => _openSectionEditor(list),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('إضافة قسم'),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         for (var i = 0; i < list.length; i++)
           Card(
             child: ListTile(
               title: Text(list[i].title),
-              subtitle: Text('المعرف: ${list[i].id} · الترتيب: ${i + 1}'),
+              subtitle: Text(
+                'الترتيب: ${i + 1}'
+                '${list[i].items.isNotEmpty ? ' · ${list[i].items.length} عناصر داخلية' : ''}',
+              ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  IconButton(
+                    tooltip: 'تعديل القسم ومحتواه',
+                    icon: const Icon(Icons.edit_outlined, size: 19),
+                    onPressed: () =>
+                        _openSectionEditor(list, existingIndex: i),
+                  ),
                   Switch(
                     value: list[i].visible,
                     onChanged: (v) {
                       final copy = List<HomeSectionConfig>.from(list);
-                      copy[i] = HomeSectionConfig(
-                        id: copy[i].id,
-                        title: copy[i].title,
-                        subtitle: copy[i].subtitle,
-                        visible: v,
-                        order: i,
-                        darkAccent: copy[i].darkAccent,
-                      );
+                      copy[i] = copy[i].copyWith(visible: v, order: i);
                       setState(
                         () => _draft = HomeRemoteConfig(
                           sections: copy,
@@ -538,6 +551,7 @@ class _AdminHomeManagerViewState extends State<AdminHomeManagerView> {
                           bannerTitle: _bannerTitle.text,
                           bannerBody: _bannerBody.text,
                           bannerType: _draft.bannerType,
+                          bannerUrl: _bannerUrl.text,
                           pinnedKhatmaCode: _pinnedCode.text,
                           version: _draft.version,
                         ),
@@ -546,8 +560,30 @@ class _AdminHomeManagerViewState extends State<AdminHomeManagerView> {
                   ),
                   if (i > 0)
                     IconButton(
+                      tooltip: 'أعلى',
                       icon: const Icon(Icons.arrow_upward_rounded, size: 18),
                       onPressed: () => _swap(list, i, i - 1),
+                    ),
+                  if (i < list.length - 1)
+                    IconButton(
+                      tooltip: 'أسفل',
+                      icon:
+                          const Icon(Icons.arrow_downward_rounded, size: 18),
+                      onPressed: () => _swap(list, i, i + 1),
+                    ),
+                  if (!_isBuiltInSection(list[i].id))
+                    IconButton(
+                      tooltip: 'حذف القسم',
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        size: 19,
+                        color: AthrPalette.danger,
+                      ),
+                      onPressed: () {
+                        final copy = List<HomeSectionConfig>.from(list)
+                          ..removeAt(i);
+                        _applySections(copy);
+                      },
                     ),
                 ],
               ),
@@ -575,21 +611,22 @@ class _AdminHomeManagerViewState extends State<AdminHomeManagerView> {
     );
   }
 
-  void _swap(List<HomeSectionConfig> list, int a, int b) {
-    final copy = List<HomeSectionConfig>.from(list);
-    final tmp = copy[a];
-    copy[a] = copy[b];
-    copy[b] = tmp;
+  static const _builtInIds = {
+    'quran',
+    'hisn',
+    'tasbih',
+    'prayer_times',
+    'prayer_tracking',
+    'khatma',
+    'charity',
+    'contact',
+  };
+
+  bool _isBuiltInSection(String id) => _builtInIds.contains(id);
+
+  void _applySections(List<HomeSectionConfig> copy) {
     final reindexed = [
-      for (var k = 0; k < copy.length; k++)
-        HomeSectionConfig(
-          id: copy[k].id,
-          title: copy[k].title,
-          subtitle: copy[k].subtitle,
-          visible: copy[k].visible,
-          order: k,
-          darkAccent: copy[k].darkAccent,
-        ),
+      for (var k = 0; k < copy.length; k++) copy[k].copyWith(order: k),
     ];
     setState(
       () => _draft = HomeRemoteConfig(
@@ -601,10 +638,205 @@ class _AdminHomeManagerViewState extends State<AdminHomeManagerView> {
         bannerTitle: _bannerTitle.text,
         bannerBody: _bannerBody.text,
         bannerType: _draft.bannerType,
+        bannerUrl: _bannerUrl.text,
         pinnedKhatmaCode: _pinnedCode.text,
         version: _draft.version,
       ),
     );
+  }
+
+  void _swap(List<HomeSectionConfig> list, int a, int b) {
+    final copy = List<HomeSectionConfig>.from(list);
+    final tmp = copy[a];
+    copy[a] = copy[b];
+    copy[b] = tmp;
+    _applySections(copy);
+  }
+
+  Future<void> _openSectionEditor(
+    List<HomeSectionConfig> list, {
+    int? existingIndex,
+  }) async {
+    final existing = existingIndex != null ? list[existingIndex] : null;
+    final titleCtrl = TextEditingController(text: existing?.title ?? '');
+    final subCtrl = TextEditingController(text: existing?.subtitle ?? '');
+    final bodyCtrl = TextEditingController(text: existing?.body ?? '');
+    final urlCtrl = TextEditingController(text: existing?.externalUrl ?? '');
+    var darkAccent = existing?.darkAccent ?? false;
+    final items = List<Map<String, String>>.from(
+      existing?.items.map((e) => Map<String, String>.from(e)) ?? [],
+    );
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text(existing == null ? 'إضافة قسم جديد' : 'تعديل القسم'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: titleCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'اسم القسم (مثال: رمضانيات)',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: subCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'وصف مختصر (اختياري)',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: bodyCtrl,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'نص تعريفي داخل القسم (اختياري)',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: urlCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'رابط خارجي (اختياري https://...)',
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('بطاقة داكنة فاخرة'),
+                    value: darkAccent,
+                    onChanged: (v) => setDlg(() => darkAccent = v),
+                  ),
+                  const Divider(),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'محتوى القسم الداخلي (أدعية / بطاقات)',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          final iTitle = TextEditingController();
+                          final iBody = TextEditingController();
+                          final ok = await showDialog<bool>(
+                            context: ctx,
+                            builder: (c2) => AlertDialog(
+                              title: const Text('إضافة عنصر داخلي'),
+                              content: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextField(
+                                    controller: iTitle,
+                                    decoration: const InputDecoration(
+                                      labelText: 'العنوان',
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  TextField(
+                                    controller: iBody,
+                                    maxLines: 3,
+                                    decoration: const InputDecoration(
+                                      labelText: 'النص / الدعاء / المحتوى',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(c2, false),
+                                  child: const Text('إلغاء'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(c2, true),
+                                  child: const Text('إضافة'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (ok == true &&
+                              (iTitle.text.trim().isNotEmpty ||
+                                  iBody.text.trim().isNotEmpty)) {
+                            setDlg(() {
+                              items.add({
+                                'title': iTitle.text.trim(),
+                                'body': iBody.text.trim(),
+                              });
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: const Text('عنصر'),
+                      ),
+                    ],
+                  ),
+                  for (var j = 0; j < items.length; j++)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        items[j]['title']?.isNotEmpty == true
+                            ? items[j]['title']!
+                            : 'عنصر ${j + 1}',
+                      ),
+                      subtitle: Text(
+                        items[j]['body'] ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () => setDlg(() => items.removeAt(j)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved != true || titleCtrl.text.trim().isEmpty) return;
+    final copy = List<HomeSectionConfig>.from(list);
+    if (existingIndex != null) {
+      copy[existingIndex] = copy[existingIndex].copyWith(
+        title: titleCtrl.text.trim(),
+        subtitle: subCtrl.text.trim(),
+        body: bodyCtrl.text.trim(),
+        externalUrl: urlCtrl.text.trim(),
+        darkAccent: darkAccent,
+        items: items,
+      );
+    } else {
+      copy.add(HomeSectionConfig(
+        id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
+        title: titleCtrl.text.trim(),
+        subtitle: subCtrl.text.trim(),
+        body: bodyCtrl.text.trim(),
+        externalUrl: urlCtrl.text.trim(),
+        darkAccent: darkAccent,
+        order: copy.length,
+        items: items,
+      ));
+    }
+    _applySections(copy);
   }
 }
 
@@ -777,17 +1009,22 @@ class _AdminAdhanManagerViewState extends State<AdminAdhanManagerView> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11.5),
               ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Switch(
-                    value: voices[i].enabled,
-                    onChanged: (v) {
-                      final copy = List<AdhanVoiceItem>.from(voices);
-                      copy[i] = copy[i].copyWith(enabled: v);
-                      _saveVoices(copy, voices[i].id);
-                    },
-                  ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'تعديل الاسم والرابط',
+                      icon: const Icon(Icons.edit_outlined, size: 19),
+                      onPressed: () => _editVoiceDialog(voices, i),
+                    ),
+                    Switch(
+                      value: voices[i].enabled,
+                      onChanged: (v) {
+                        final copy = List<AdhanVoiceItem>.from(voices);
+                        copy[i] = copy[i].copyWith(enabled: v);
+                        _saveVoices(copy, voices[i].id);
+                      },
+                    ),
                   PopupMenuButton<String>(
                     onSelected: (act) {
                       final copy = List<AdhanVoiceItem>.from(voices);
@@ -817,6 +1054,83 @@ class _AdminAdhanManagerViewState extends State<AdminAdhanManagerView> {
           ),
       ],
     );
+  }
+
+  Future<void> _editVoiceDialog(List<AdhanVoiceItem> voices, int index) async {
+    final current = voices[index];
+    final nameCtrl = TextEditingController(text: current.name);
+    final urlCtrl = TextEditingController(text: current.effectiveUrl);
+    var autoDownload = current.autoDownload;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: Text('تعديل: ${current.name}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'اسم المؤذن'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: urlCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'رابط ملف MP3 المباشر (HTTPS)',
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تحميل تلقائي في الخلفية'),
+                  value: autoDownload,
+                  onChanged: (v) => update(() => autoDownload = v),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ ونشر'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true &&
+        nameCtrl.text.trim().isNotEmpty &&
+        urlCtrl.text.trim().startsWith('https://')) {
+      final copy = List<AdhanVoiceItem>.from(voices);
+      final nextUrl = urlCtrl.text.trim();
+      copy[index] = AdhanVoiceItem(
+        id: current.id,
+        name: nameCtrl.text.trim(),
+        url: nextUrl,
+        sourceUrl: nextUrl,
+        fajrUrl: current.fajrUrl,
+        shortUrl: current.shortUrl,
+        sha256: '',
+        sizeBytes: current.sizeBytes,
+        durationSec: current.durationSec,
+        version: current.version + 1,
+        autoDownload: autoDownload,
+        isDefault: current.isDefault,
+        enabled: current.enabled,
+        order: current.order,
+        attribution: current.attribution,
+      );
+      await _saveVoices(copy, '${current.id}_edit');
+    }
+    nameCtrl.dispose();
+    urlCtrl.dispose();
   }
 }
 
@@ -859,8 +1173,9 @@ class AdminKhatmasModeratorView extends StatelessWidget {
                 trailing: PopupMenuButton<String>(
                   onSelected: (act) async {
                     if (act == 'pin') {
-                      await db.collection('content').doc('home_config').set({
+                      await db.collection('content').doc('home_layout').set({
                         ...AthrCloudSync.instance.homeConfig.toJson(),
+                        'published': true,
                         'pinnedKhatmaCode': docs[i].id,
                         'updatedAt': FieldValue.serverTimestamp(),
                       });
@@ -870,7 +1185,51 @@ class AdminKhatmasModeratorView extends StatelessWidget {
                       }
                     } else if (act == 'toggle_close') {
                       await docs[i].reference.update({'closed': !closed});
-                      await onAudit(closed ? 'reopen_khatma' : 'close_khatma', docs[i].id);
+                      await onAudit(
+                          closed ? 'reopen_khatma' : 'close_khatma', docs[i].id);
+                    } else if (act == 'delete') {
+                      final confirm = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('حذف الختمة نهائيًا؟'),
+                          content: Text(
+                            'سيتم حذف «${d['title'] ?? docs[i].id}» وجميع مشاركيها نهائيًا.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('إلغاء'),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AthrPalette.danger,
+                              ),
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('حذف نهائي'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirm == true) {
+                        for (final sub in const [
+                          'members',
+                          'requests',
+                          'transfers',
+                          'activity',
+                          'reminders',
+                        ]) {
+                          final subSnap =
+                              await docs[i].reference.collection(sub).get();
+                          for (final s in subSnap.docs) {
+                            await s.reference.delete();
+                          }
+                        }
+                        await docs[i].reference.delete();
+                        await onAudit('delete_khatma', docs[i].id);
+                        if (context.mounted) {
+                          showAthrSnack(context, 'تم حذف الختمة نهائيًا');
+                        }
+                      }
                     }
                   },
                   itemBuilder: (_) => [
@@ -881,6 +1240,13 @@ class AdminKhatmasModeratorView extends StatelessWidget {
                     PopupMenuItem(
                       value: 'toggle_close',
                       child: Text(closed ? 'إعادة فتح الختمة' : 'إغلاق إداري'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text(
+                        'حذف الختمة نهائيًا',
+                        style: TextStyle(color: AthrPalette.danger),
+                      ),
                     ),
                   ],
                 ),
@@ -988,7 +1354,19 @@ class AdminCharityManagerView extends StatelessWidget {
       text: d?['mainImage'] as String? ?? d?['imageUrl'] as String? ?? '',
     );
     var status = d?['status'] as String? ?? 'published';
+    var verified = d?['verified'] as bool? ?? false;
     var notifyUsers = false;
+    final docTitle = TextEditingController();
+    final docUrl = TextEditingController();
+    final docsList = <CharityDocument>[
+      for (final rawDoc in (d?['documents'] as List? ?? const []))
+        if (rawDoc is Map &&
+            (rawDoc['url'] ?? '').toString().trim().startsWith('https://'))
+          CharityDocument(
+            title: (rawDoc['title'] ?? 'مستند توثيق').toString().trim(),
+            url: (rawDoc['url'] ?? '').toString().trim(),
+          ),
+    ];
 
     final save = await showDialog<bool>(
       context: context,
@@ -1082,6 +1460,77 @@ class AdminCharityManagerView extends StatelessWidget {
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
+                  title: const Text('حالة موثّقة بالمستندات ✓'),
+                  value: verified || docsList.isNotEmpty,
+                  onChanged: (v) => update(() => verified = v),
+                ),
+                const Divider(),
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'مستندات التحقق المرفقة (PDF أو صور)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (var idx = 0; idx < docsList.length; idx++)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.attach_file_rounded, size: 18),
+                    title: Text(docsList[idx].title),
+                    subtitle: Text(
+                      docsList[idx].url,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      onPressed: () => update(() => docsList.removeAt(idx)),
+                    ),
+                  ),
+                TextField(
+                  controller: docTitle,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    labelText: 'عنوان المستند (مثل: تقرير طبي / فاتورة)',
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: docUrl,
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          labelText: 'رابط المستند (HTTPS)',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton.tonal(
+                      onPressed: () {
+                        final u = docUrl.text.trim();
+                        if (!u.startsWith('https://')) return;
+                        final t = docTitle.text.trim().isEmpty
+                            ? 'مستند توثيق'
+                            : docTitle.text.trim();
+                        update(() {
+                          docsList.add(CharityDocument(title: t, url: u));
+                          verified = true;
+                          docTitle.clear();
+                          docUrl.clear();
+                        });
+                      },
+                      child: const Text('إرفاق'),
+                    ),
+                  ],
+                ),
+                const Divider(),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   title: const Text('إرسال إشعار للمستخدمين الآن'),
                   value: notifyUsers,
                   onChanged: (v) => update(() => notifyUsers = v),
@@ -1121,6 +1570,8 @@ class AdminCharityManagerView extends StatelessWidget {
         'donationUrl': url.text.trim(),
         'imageUrl': img.text.trim(),
         'mainImage': img.text.trim(),
+        'verified': verified || docsList.isNotEmpty,
+        'documents': docsList.map((e) => e.toJson()).toList(),
         'status': status,
         'updatedAt': FieldValue.serverTimestamp(),
       };
@@ -1163,5 +1614,224 @@ class AdminCharityManagerView extends StatelessWidget {
     vodafone.dispose();
     url.dispose();
     img.dispose();
+    docTitle.dispose();
+    docUrl.dispose();
+  }
+}
+
+/// Quran Radio Stations Manager (Primary + Backup URLs, Order, Enable/Disable).
+class AdminRadioManagerView extends StatefulWidget {
+  const AdminRadioManagerView({super.key, required this.onAudit});
+  final Future<void> Function(String action, String target) onAudit;
+
+  @override
+  State<AdminRadioManagerView> createState() => _AdminRadioManagerViewState();
+}
+
+class _AdminRadioManagerViewState extends State<AdminRadioManagerView> {
+  final cloud = AthrCloudSync.instance;
+  bool _busy = false;
+
+  Future<void> _saveRadios(
+    List<RadioStationConfig> list,
+    String target,
+  ) async {
+    setState(() => _busy = true);
+    try {
+      final reindexed = [
+        for (var i = 0; i < list.length; i++) list[i].copyWith(order: i),
+      ];
+      await FirebaseFirestore.instance
+          .collection('content')
+          .doc('radio_stations')
+          .set({
+        'published': true,
+        'items': reindexed.map((r) => r.toJson()).toList(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      await widget.onAudit('update_radio_stations', target);
+      await cloud.syncFromCloud(force: true);
+      if (mounted) showAthrSnack(context, 'تم تحديث قائمة الإذاعات');
+    } catch (e) {
+      if (mounted) showAthrSnack(context, 'خطأ: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openEditor(
+    List<RadioStationConfig> list, {
+    int? index,
+  }) async {
+    final existing = index != null ? list[index] : null;
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final subCtrl = TextEditingController(text: existing?.subtitle ?? '');
+    final urlCtrl = TextEditingController(text: existing?.url ?? '');
+    final backupCtrl = TextEditingController(text: existing?.backupUrl ?? '');
+    var category = existing?.category ?? 'classic';
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: Text(existing == null ? 'إضافة إذاعة جديدة' : 'تعديل الإذاعة'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'اسم الإذاعة'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: subCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'وصف مختصر (اختياري)',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: urlCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'الرابط الأساسي للبث (HTTPS)',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: backupCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'الرابط الاحتياطي Backup (اختياري)',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: category,
+                  decoration: const InputDecoration(labelText: 'التصنيف'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'classic',
+                      child: Text('إذاعات زمان والكبار'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'famous',
+                      child: Text('القراء المشهورون'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'general',
+                      child: Text('إذاعات متنوعة'),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) update(() => category = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حفظ ونشر'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true &&
+        nameCtrl.text.trim().isNotEmpty &&
+        urlCtrl.text.trim().startsWith('https://')) {
+      final copy = List<RadioStationConfig>.from(list);
+      if (index != null) {
+        copy[index] = copy[index].copyWith(
+          name: nameCtrl.text.trim(),
+          subtitle: subCtrl.text.trim(),
+          url: urlCtrl.text.trim(),
+          backupUrl: backupCtrl.text.trim(),
+          category: category,
+        );
+        await _saveRadios(copy, copy[index].id);
+      } else {
+        final id = 'radio_${DateTime.now().millisecondsSinceEpoch}';
+        copy.add(RadioStationConfig(
+          id: id,
+          name: nameCtrl.text.trim(),
+          subtitle: subCtrl.text.trim(),
+          url: urlCtrl.text.trim(),
+          backupUrl: backupCtrl.text.trim(),
+          category: category,
+          order: copy.length,
+        ));
+        await _saveRadios(copy, id);
+      }
+    }
+    nameCtrl.dispose();
+    subCtrl.dispose();
+    urlCtrl.dispose();
+    backupCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final radios = cloud.allRadioStationsForAdmin;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (_busy) const LinearProgressIndicator(),
+        FilledButton.icon(
+          onPressed: () => _openEditor(radios),
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('إضافة إذاعة قرآن كريم جديدة'),
+        ),
+        const SizedBox(height: 12),
+        for (var i = 0; i < radios.length; i++)
+          Card(
+            child: ListTile(
+              title: Text(radios[i].name),
+              subtitle: Text(
+                'الأساسي: ${radios[i].url}'
+                '${radios[i].backupUrl.isNotEmpty ? '\nالاحتياطي: ${radios[i].backupUrl}' : ''}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'تعديل الروابط',
+                    icon: const Icon(Icons.edit_outlined, size: 19),
+                    onPressed: () => _openEditor(radios, index: i),
+                  ),
+                  Switch(
+                    value: radios[i].enabled,
+                    onChanged: (v) {
+                      final copy = List<RadioStationConfig>.from(radios);
+                      copy[i] = copy[i].copyWith(enabled: v);
+                      _saveRadios(copy, radios[i].id);
+                    },
+                  ),
+                  if (i > 0)
+                    IconButton(
+                      icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+                      onPressed: () {
+                        final copy = List<RadioStationConfig>.from(radios);
+                        final tmp = copy[i];
+                        copy[i] = copy[i - 1];
+                        copy[i - 1] = tmp;
+                        _saveRadios(copy, 'reorder');
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }

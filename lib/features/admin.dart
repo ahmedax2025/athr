@@ -24,7 +24,7 @@ class _AdminPageState extends State<AdminPage>
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _searchCtrl = TextEditingController();
-  late final TabController _tabs = TabController(length: 9, vsync: this);
+  late final TabController _tabs = TabController(length: 10, vsync: this);
 
   bool _loading = false;
   bool _initialized = false;
@@ -175,6 +175,7 @@ class _AdminPageState extends State<AdminPage>
       );
       await _checkServerAdminAccess();
       if (_verifiedAdmin) {
+        await AthrCloudSync.instance.ensureFcmTokenRegistered();
         await AthrCloudSync.instance.syncFromCloud(force: true);
         await _loadDashboardMetrics();
       }
@@ -250,6 +251,7 @@ class _AdminPageState extends State<AdminPage>
                     Tab(text: 'التذكارية'),
                     Tab(text: 'الأذان'),
                     Tab(text: 'القراء'),
+                    Tab(text: 'الإذاعات'),
                     Tab(text: 'الختمات'),
                     Tab(text: 'فك كرب'),
                     Tab(text: 'الإشعارات'),
@@ -308,6 +310,7 @@ class _AdminPageState extends State<AdminPage>
                                 AdminMemorialManagerView(onAudit: _audit),
                                 AdminAdhanManagerView(onAudit: _audit),
                                 AdminRecitersManagerView(onAudit: _audit),
+                                AdminRadioManagerView(onAudit: _audit),
                                 AdminKhatmasModeratorView(onAudit: _audit),
                                 AdminCharityManagerView(onAudit: _audit),
                                 AdminNotificationsView(onAudit: _audit),
@@ -328,10 +331,11 @@ class _AdminPageState extends State<AdminPage>
       ('الشاشة والبطاقة التذكارية', 2),
       ('أصوات الأذان والمؤذنون', 3),
       ('قراء القرآن الكريم', 4),
-      ('إدارة الختمات الجماعية', 5),
-      ('حالات فك كرب', 6),
-      ('بث الإشعارات والـ Push', 7),
-      ('تواصل معنا والصيانة والتحديثات والسجل', 8),
+      ('إذاعات القرآن والباك أب', 5),
+      ('إدارة الختمات الجماعية', 6),
+      ('حالات فك كرب', 7),
+      ('بث الإشعارات والـ Push', 8),
+      ('تواصل معنا والصيانة والتحديثات والسجل', 9),
     ];
     final matches = sections
         .where((s) => s.$1.contains(_searchQuery))

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/services/cloud_sync_service.dart';
+import '../core/services/platform_bridge.dart';
 import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
@@ -22,7 +23,7 @@ class _MemorialGateState extends State<MemorialGate> {
 
   bool? _showWelcome;
   int _prayers = 0;
-  bool _dontShowAgain = false;
+  bool _enteredWithoutHeart = false;
 
   static const _phrases = [
     'اضغط على القلب للدعاء له بالرحمة',
@@ -43,22 +44,19 @@ class _MemorialGateState extends State<MemorialGate> {
     if (!mounted) return;
     final remoteEnabled = cloud.memorialConfig.enabled;
     setState(() {
-      _showWelcome = widget.previewOnly
-          ? true
-          : (settings.showMemorial && remoteEnabled);
-      _dontShowAgain = !settings.showMemorial;
+      _showWelcome = widget.previewOnly ? true : remoteEnabled;
     });
   }
 
   Future<void> _enterApp() async {
-    if (_dontShowAgain) {
-      await settings.setShowMemorial(false);
-    }
     if (!mounted) return;
     if (widget.previewOnly) {
       Navigator.pop(context);
     } else {
-      setState(() => _showWelcome = false);
+      setState(() {
+        _enteredWithoutHeart = _prayers == 0;
+        _showWelcome = false;
+      });
     }
   }
 
@@ -66,7 +64,10 @@ class _MemorialGateState extends State<MemorialGate> {
     if (settings.hapticsEnabled) HapticFeedback.lightImpact();
     setState(() => _prayers = (_prayers + 1).clamp(0, targetTaps));
     if (_prayers >= targetTaps) {
-      _enterApp();
+      showAthrSnack(context, 'اللهم تقبّل الدعاء واجعله في ميزان حسناته');
+      Future.delayed(const Duration(milliseconds: 900), () {
+        if (mounted) _enterApp();
+      });
     }
   }
 
@@ -81,7 +82,7 @@ class _MemorialGateState extends State<MemorialGate> {
       );
     }
     if (!_showWelcome! && !widget.previewOnly) {
-      return const HomePage();
+      return HomePage(showHeartHint: _enteredWithoutHeart);
     }
 
     return AnimatedBuilder(
@@ -249,29 +250,73 @@ class _MemorialGateState extends State<MemorialGate> {
                             Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  cfg.charityLine,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: AthrPalette.inkDark
-                                        .withValues(alpha: 0.90),
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                const SizedBox(height: 5),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 18,
-                                    vertical: 4,
+                                    horizontal: 16,
+                                    vertical: 5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AthrPalette.petroleumMid
-                                        .withValues(alpha: 0.58),
+                                    color: AthrPalette.gold
+                                        .withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: AthrPalette.goldLight
+                                          .withValues(alpha: 0.55),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.volunteer_activism_rounded,
+                                        size: 14,
+                                        color: AthrPalette.goldLight,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          cfg.charityLine,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            color: AthrPalette.goldLight,
+                                            fontFamily: 'Amiri',
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.bold,
+                                            letterSpacing: 0.2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        AthrPalette.petroleumMid
+                                            .withValues(alpha: 0.72),
+                                        AthrPalette.petroleumDeep
+                                            .withValues(alpha: 0.82),
+                                      ],
+                                    ),
                                     borderRadius: BorderRadius.circular(999),
                                     border: Border.all(
                                       color: AthrPalette.gold
-                                          .withValues(alpha: 0.82),
+                                          .withValues(alpha: 0.9),
+                                      width: 1.2,
                                     ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: AthrPalette.gold
+                                            .withValues(alpha: 0.15),
+                                        blurRadius: 12,
+                                      ),
+                                    ],
                                   ),
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
@@ -280,7 +325,7 @@ class _MemorialGateState extends State<MemorialGate> {
                                       style: TextStyle(
                                         color: AthrPalette.goldLight,
                                         fontFamily: 'Amiri',
-                                        fontSize: compact ? 20 : 23,
+                                        fontSize: compact ? 21 : 24,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -402,75 +447,62 @@ class _MemorialGateState extends State<MemorialGate> {
                                   ),
                                   SizedBox(height: compact ? 5 : 8),
                                 ],
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: FilledButton.icon(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: AthrPalette.gold,
-                                      foregroundColor:
-                                          AthrPalette.petroleumDeep,
-                                      padding: EdgeInsets.symmetric(
-                                        vertical: compact ? 8 : 11,
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: FilledButton.icon(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: AthrPalette.gold,
+                                          foregroundColor:
+                                              AthrPalette.petroleumDeep,
+                                          padding: EdgeInsets.symmetric(
+                                            vertical: compact ? 8 : 11,
+                                          ),
+                                        ),
+                                        onPressed: _enterApp,
+                                        icon: const Icon(
+                                          Icons.login_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          widget.previewOnly
+                                              ? 'العودة للتطبيق'
+                                              : cfg.enterButtonText,
+                                        ),
                                       ),
                                     ),
-                                    onPressed: _enterApp,
-                                    icon: const Icon(
-                                      Icons.login_rounded,
-                                      size: 18,
+                                    const SizedBox(width: 8),
+                                    Tooltip(
+                                      message: 'مشاركة صدقة جارية',
+                                      child: OutlinedButton(
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor:
+                                              AthrPalette.goldLight,
+                                          side: BorderSide(
+                                            color: AthrPalette.goldLight
+                                                .withValues(alpha: 0.6),
+                                          ),
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: compact ? 8 : 11,
+                                          ),
+                                        ),
+                                        onPressed: () {
+                                          final msg =
+                                              '${cfg.charityLine} — ${cfg.name}\n\n${cfg.prayer}\n\nتطبيق «أثر لا ينقطع» — صدقة جارية، قرآن وأذكار ومواقيت الصلاة.';
+                                          PlatformBridge.shareText(
+                                            msg,
+                                            subject: 'صدقة جارية — ${cfg.name}',
+                                          );
+                                        },
+                                        child: const Icon(
+                                          Icons.share_rounded,
+                                          size: 20,
+                                        ),
+                                      ),
                                     ),
-                                    label: Text(
-                                      widget.previewOnly
-                                          ? 'العودة للتطبيق'
-                                          : cfg.enterButtonText,
-                                    ),
-                                  ),
+                                  ],
                                 ),
-                                if (!widget.previewOnly)
-                                  InkWell(
-                                    onTap: () => setState(
-                                      () => _dontShowAgain = !_dontShowAgain,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(top: 3),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          SizedBox(
-                                            width: 22,
-                                            height: 22,
-                                            child: Checkbox(
-                                              value: _dontShowAgain,
-                                              activeColor:
-                                                  AthrPalette.goldLight,
-                                              checkColor:
-                                                  AthrPalette.petroleumDeep,
-                                              side: BorderSide(
-                                                color: AthrPalette.inkDark
-                                                    .withValues(alpha: 0.7),
-                                              ),
-                                              onChanged: (v) => setState(
-                                                () =>
-                                                    _dontShowAgain = v ?? false,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Flexible(
-                                            child: Text(
-                                              'عدم إظهار هذه الشاشة مرة أخرى',
-                                              style: TextStyle(
-                                                color: AthrPalette.inkDark
-                                                    .withValues(alpha: 0.78),
-                                                fontSize: 11,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
                               ],
                             ),
                           ],

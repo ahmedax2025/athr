@@ -315,9 +315,9 @@ class _KhatmaPageState extends State<KhatmaPage>
     var isPublic = true;
     var auto = true;
     var startImmediately = true;
-    var capacity = 30;
+    final capacityCtrl = TextEditingController(text: '30');
+    final daysCtrl = TextEditingController(text: '30');
     var startDate = DateTime.now();
-    var deadline = DateTime.now().add(const Duration(days: 30));
 
     final result = await showDialog<bool>(
       context: context,
@@ -446,56 +446,24 @@ class _KhatmaPageState extends State<KhatmaPage>
                   value: startImmediately,
                   onChanged: (v) => update(() => startImmediately = v),
                 ),
-                DropdownButtonFormField<int>(
-                  value: capacity,
+                TextField(
+                  controller: capacityCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: const InputDecoration(
-                    labelText: 'الحد الأقصى للمشاركين',
+                    labelText: 'عدد المشاركين في الختمة (من 2 إلى 30)',
+                    suffixText: 'مشارك',
                   ),
-                  items: [2, 3, 5, 6, 10, 15, 30]
-                      .map((v) => DropdownMenuItem(value: v, child: Text('$v مشارك')))
-                      .toList(),
-                  onChanged: (v) => update(() => capacity = v ?? 30),
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: ctx,
-                            firstDate: DateTime.now(),
-                            lastDate:
-                                DateTime.now().add(const Duration(days: 365)),
-                            initialDate: startDate,
-                          );
-                          if (picked != null) update(() => startDate = picked);
-                        },
-                        child: Text(
-                          'البداية: ${startDate.day}/${startDate.month}',
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: TextButton(
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: ctx,
-                            firstDate: startDate,
-                            lastDate:
-                                DateTime.now().add(const Duration(days: 365)),
-                            initialDate: deadline.isBefore(startDate)
-                                ? startDate
-                                : deadline,
-                          );
-                          if (picked != null) update(() => deadline = picked);
-                        },
-                        child: Text(
-                          'الإتمام: ${deadline.day}/${deadline.month}/${deadline.year}',
-                        ),
-                      ),
-                    ),
-                  ],
+                TextField(
+                  controller: daysCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    labelText: 'مدة الختمة',
+                    suffixText: 'أيام',
+                  ),
                 ),
               ],
             ),
@@ -522,10 +490,15 @@ class _KhatmaPageState extends State<KhatmaPage>
     }
     final titleVal = title.text.trim();
     final descVal = desc.text.trim();
+    final capVal = (int.tryParse(capacityCtrl.text.trim()) ?? 30).clamp(2, 30);
+    final daysVal = (int.tryParse(daysCtrl.text.trim()) ?? 30).clamp(1, 365);
+    final deadline = startDate.add(Duration(days: daysVal));
     final dedList = includeDedication ? List<KhatmaDedicationPerson>.from(recipients) : const <KhatmaDedicationPerson>[];
     title.dispose();
     desc.dispose();
     personNameCtrl.dispose();
+    capacityCtrl.dispose();
+    daysCtrl.dispose();
 
     if (result != true || !context.mounted) return;
     try {
@@ -536,7 +509,7 @@ class _KhatmaPageState extends State<KhatmaPage>
         dedications: dedList,
         isPublic: isPublic,
         auto: auto,
-        capacity: capacity,
+        capacity: capVal,
         startDate: startDate,
         deadline: deadline,
         startImmediately: startImmediately,
@@ -631,9 +604,12 @@ class KhatmaDetail extends StatelessWidget {
   const KhatmaDetail({super.key, required this.code});
   final String code;
 
+  static final Set<String> _autoCelebrated = {};
+
   @override
   Widget build(BuildContext context) {
     final service = KhatmaService.instance!;
+    service.touchLastActive(code);
     final room = service.rooms.doc(code);
 
     return Scaffold(
@@ -688,16 +664,23 @@ class KhatmaDetail extends StatelessWidget {
                   children: [
                     AnimatedProgressRing(
                       progress: completed.length / 30.0,
-                      size: 84,
-                      strokeWidth: 7,
+                      size: 98,
+                      strokeWidth: 8,
                       trackColor: Colors.white.withValues(alpha: 0.16),
                       progressColor: AthrPalette.goldLight,
-                      child: Text(
-                        '${(completed.length * 100 / 30).round()}%',
-                        style: const TextStyle(
-                          color: AthrPalette.inkDark,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(
+                          begin: 0,
+                          end: completed.length * 100 / 30,
+                        ),
+                        duration: const Duration(milliseconds: 550),
+                        builder: (_, val, _) => Text(
+                          '${val.round()}%',
+                          style: const TextStyle(
+                            color: AthrPalette.inkDark,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 20,
+                          ),
                         ),
                       ),
                     ),
@@ -786,7 +769,7 @@ class KhatmaDetail extends StatelessWidget {
                     ],
                     const SizedBox(height: 10),
                     Text(
-                      '${completed.length} / 30 جزء مكتمل · الحالة: $statusText'
+                      'مكتمل: ${completed.length} · متبقي: ${30 - completed.length} جزء · $statusText'
                       '${daysLeft != null ? (daysLeft >= 0 ? ' · متبقي $daysLeft يوم' : ' · انتهى الموعد') : ''}',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
@@ -820,6 +803,55 @@ class KhatmaDetail extends StatelessWidget {
                             PlatformBridge.shareText(msg, subject: title);
                           },
                         ),
+                      if (owner && !closed)
+                        ActionChip(
+                          avatar: const Icon(Icons.event_outlined, size: 16),
+                          label: const Text('تعديل الموعد'),
+                          onPressed: () async {
+                            final ctrl = TextEditingController(
+                              text: '${(daysLeft ?? 30).clamp(1, 365)}',
+                            );
+                            final ok = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('تعديل مدة انتهاء الختمة'),
+                                content: TextField(
+                                  controller: ctrl,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  decoration: const InputDecoration(
+                                    labelText: 'المدة من اليوم',
+                                    suffixText: 'أيام',
+                                  ),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, false),
+                                    child: const Text('إلغاء'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: const Text('حفظ'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            final days =
+                                (int.tryParse(ctrl.text.trim()) ?? 0).clamp(1, 365);
+                            ctrl.dispose();
+                            if (ok == true && context.mounted) {
+                              await _runAction(
+                                context,
+                                service.updateDeadline(
+                                  code,
+                                  DateTime.now().add(Duration(days: days)),
+                                ),
+                              );
+                            }
+                          },
+                        ),
                       ],
                     ),
                   ],
@@ -828,7 +860,34 @@ class KhatmaDetail extends StatelessWidget {
               const SizedBox(height: 12),
 
               if (isAllDone)
-                Padding(
+                Builder(
+                  builder: (context) {
+                    if (!_autoCelebrated.contains(code)) {
+                      _autoCelebrated.add(code);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!context.mounted) return;
+                        AppSettingsController.instance.archiveCompletedKhatma(
+                          CompletedKhatmaRecord(
+                            code: code,
+                            title: title,
+                            dedicatedTo: dedicatedTo,
+                            completedAt: DateTime.now(),
+                            totalParts: 30,
+                          ),
+                        );
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => KhatmaCelebrationPage(
+                              title: title,
+                              dedicatedTo: dedicatedTo,
+                              dedications: dedications,
+                            ),
+                          ),
+                        );
+                      });
+                    }
+                    return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: FilledButton.icon(
                     onPressed: () {
@@ -855,6 +914,8 @@ class KhatmaDetail extends StatelessWidget {
                     icon: const Icon(Icons.celebration_outlined),
                     label: const Text('شاشة إتمام الختمة ودعاء الختم'),
                   ),
+                );
+                  },
                 ),
 
               // Join Request & Status for non-members
@@ -1185,40 +1246,218 @@ class KhatmaDetail extends StatelessWidget {
                         ),
                         for (final member in members)
                           if (member.id != service.uid)
-                            Card(
-                              child: ListTile(
-                                title: Text(member.data()['name'] as String),
-                                subtitle: Text(
-                                  'الأجزاء: ${(member.data()['parts'] as List).join('، ')}',
-                                ),
-                                trailing: Wrap(
-                                  spacing: 4,
-                                  children: [
-                                    if (!(member.data()['parts'] as List).every(
-                                      (part) =>
-                                          (member.data()['completed'] as List)
-                                              .contains(part),
-                                    ))
-                                      IconButton(
-                                        tooltip: 'إرسال تذكير (كل 12 ساعة)',
-                                        icon: const Icon(
-                                            Icons.notifications_active_outlined),
-                                        onPressed: () => _runAction(
-                                          context,
-                                          service.remind(code, member.id),
+                            Builder(
+                              builder: (context) {
+                                final mData = member.data();
+                                final lastAt =
+                                    (mData['lastActiveAt'] as Timestamp?)
+                                            ?.toDate() ??
+                                        (mData['joinedAt'] as Timestamp?)
+                                            ?.toDate();
+                                final inactiveDays = lastAt == null
+                                    ? 0
+                                    : DateTime.now()
+                                        .difference(lastAt)
+                                        .inDays;
+                                final isAbsent2Days = inactiveDays >= 2;
+                                final lastSeenLabel = lastAt == null
+                                    ? 'غير مسجّل'
+                                    : inactiveDays >= 1
+                                        ? 'منذ $inactiveDays يوم'
+                                        : DateTime.now()
+                                                    .difference(lastAt)
+                                                    .inHours >=
+                                                1
+                                            ? 'منذ ${DateTime.now().difference(lastAt).inHours} ساعة'
+                                            : 'متواجد قريبًا';
+                                return Card(
+                                  child: ListTile(
+                                    title: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            mData['name'] as String,
+                                          ),
                                         ),
-                                      ),
-                                    IconButton(
-                                      tooltip: 'إزالة المشارك',
-                                      icon: const Icon(Icons.person_remove_outlined),
-                                      onPressed: () => _runAction(
-                                        context,
-                                        service.removeMember(code, member.id),
-                                      ),
+                                        if (isAbsent2Days)
+                                          Container(
+                                            padding:
+                                                const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AthrPalette.warning
+                                                  .withValues(alpha: 0.16),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              'لم يدخل منذ $inactiveDays يوم',
+                                              style: const TextStyle(
+                                                fontSize: 10.5,
+                                                color: AthrPalette.warning,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                              ),
+                                    subtitle: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Builder(
+                                          builder: (_) {
+                                            final assigned =
+                                                (mData['parts'] as List);
+                                            final done =
+                                                (mData['completed'] as List);
+                                            final ratio = assigned.isEmpty
+                                                ? 0.0
+                                                : (done.length /
+                                                        assigned.length)
+                                                    .clamp(0.0, 1.0);
+                                            final pct = (ratio * 100).round();
+                                            final stateLabel = assigned
+                                                        .isNotEmpty &&
+                                                    done.length >=
+                                                        assigned.length
+                                                ? 'أتم القراءة ✓'
+                                                : done.isNotEmpty
+                                                    ? 'قيد القراءة'
+                                                    : 'لم يبدأ';
+                                            return Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  'المخصص: ${assigned.join('، ')} · المكتمل: ${done.length}/${assigned.length} ($pct%) · $stateLabel',
+                                                ),
+                                                const SizedBox(height: 4),
+                                                TweenAnimationBuilder<double>(
+                                                  tween: Tween<double>(
+                                                    begin: 0,
+                                                    end: ratio,
+                                                  ),
+                                                  duration: const Duration(
+                                                    milliseconds: 450,
+                                                  ),
+                                                  builder: (_, v, _) =>
+                                                      ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            4),
+                                                    child:
+                                                        LinearProgressIndicator(
+                                                      value: v,
+                                                      minHeight: 5,
+                                                      color: pct == 100
+                                                          ? AthrPalette.success
+                                                          : AthrPalette.gold,
+                                                      backgroundColor:
+                                                          AthrPalette.gold
+                                                              .withValues(
+                                                                  alpha: 0.16),
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 3),
+                                                Text('آخر ظهور: $lastSeenLabel'),
+                                              ],
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                    trailing: Wrap(
+                                      spacing: 4,
+                                      children: [
+                                        if (!(mData['parts'] as List).every(
+                                          (part) =>
+                                              (mData['completed'] as List)
+                                                  .contains(part),
+                                        ))
+                                          IconButton(
+                                            tooltip: isAbsent2Days
+                                                ? 'إرسال إشعار خاص للغائب'
+                                                : 'إرسال إشعار تذكير (كل 12 ساعة)',
+                                            icon: Icon(
+                                              Icons
+                                                  .notifications_active_outlined,
+                                              color: isAbsent2Days
+                                                  ? AthrPalette.warning
+                                                  : null,
+                                            ),
+                                            onPressed: () async {
+                                              final msgCtrl =
+                                                  TextEditingController(
+                                                text: isAbsent2Days
+                                                    ? 'نفتقدك في الختمة منذ $inactiveDays أيام، بارك الله في وقتك وأعانك على إتمام وردك.'
+                                                    : 'نذكّرك بلطف بإتمام وردك في الختمة الجماعية.',
+                                              );
+                                              final send =
+                                                  await showDialog<bool>(
+                                                context: context,
+                                                builder: (ctx) => AlertDialog(
+                                                  title: Text(
+                                                    'إرسال إشعار إلى ${mData['name']}',
+                                                  ),
+                                                  content: TextField(
+                                                    controller: msgCtrl,
+                                                    maxLines: 3,
+                                                    decoration:
+                                                        const InputDecoration(
+                                                      labelText: 'رسالة الإشعار',
+                                                    ),
+                                                  ),
+                                                  actions: [
+                                                    TextButton(
+                                                      onPressed: () =>
+                                                          Navigator.pop(
+                                                              ctx, false),
+                                                      child:
+                                                          const Text('إلغاء'),
+                                                    ),
+                                                    FilledButton(
+                                                      onPressed: () =>
+                                                          Navigator.pop(
+                                                              ctx, true),
+                                                      child:
+                                                          const Text('إرسال'),
+                                                    ),
+                                                  ],
+                                                ),
+                                              );
+                                              if (send == true &&
+                                                  context.mounted) {
+                                                await _runAction(
+                                                  context,
+                                                  service.remind(
+                                                    code,
+                                                    member.id,
+                                                    customMessage: msgCtrl.text,
+                                                  ),
+                                                );
+                                              }
+                                              msgCtrl.dispose();
+                                            },
+                                          ),
+                                        IconButton(
+                                          tooltip: 'إزالة المشارك',
+                                          icon: const Icon(
+                                              Icons.person_remove_outlined),
+                                          onPressed: () => _runAction(
+                                            context,
+                                            service.removeMember(
+                                                code, member.id),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                         const SizedBox(height: 14),
                         const Align(
@@ -1365,7 +1604,7 @@ class KhatmaDetail extends StatelessWidget {
                   ),
                 ),
 
-              if (owner && closed)
+              if (owner)
                 Padding(
                   padding: const EdgeInsets.only(top: 14),
                   child: FilledButton.icon(
@@ -1406,7 +1645,7 @@ class KhatmaDetail extends StatelessWidget {
                       }
                     },
                     icon: const Icon(Icons.delete_forever_outlined),
-                    label: const Text('حذف الختمة المغلقة نهائيًا'),
+                    label: const Text('حذف الختمة نهائيًا'),
                   ),
                 ),
 
@@ -1667,15 +1906,26 @@ class _KhatmaCelebrationPageState extends State<KhatmaCelebrationPage> {
                 child: Column(
                   children: [
                     const HeaderCrestEmblem(size: 60),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     const Text(
-                      'الحمد لله الذي بنعمته تتم الصالحات',
+                      'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: AthrPalette.goldLight,
+                        fontFamily: 'Amiri',
+                        fontSize: 18,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'الحمد لله الذي بنعمته تتم الصالحات\nهنيئًا لكم ختم كتاب الله',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AthrPalette.goldLight,
                         fontFamily: 'Amiri',
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
+                        height: 1.45,
                       ),
                     ),
                     const SizedBox(height: 6),

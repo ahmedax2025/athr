@@ -58,8 +58,13 @@ class MainActivity : AudioServiceActivity() {
                         result.success(null)
                     }
                     "openBatteryOptimizationSettings" -> {
-                        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                        startActivitySafely(intent)
+                        val pkgUri = android.net.Uri.parse("package:$packageName")
+                        val reqIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = pkgUri
+                        }
+                        if (!startActivitySafely(reqIntent)) {
+                            startActivitySafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }
                         result.success(null)
                     }
                     "scheduleAlarms" -> {
@@ -132,6 +137,13 @@ class MainActivity : AudioServiceActivity() {
                             playSound = true
                         )
                         result.success(NotificationManagerCompat.from(this).areNotificationsEnabled())
+                    }
+                    "consumePostAdhanDua" -> {
+                        val p = intent?.getStringExtra("postAdhanPrayer")
+                        if (!p.isNullOrBlank()) {
+                            intent?.removeExtra("postAdhanPrayer")
+                        }
+                        result.success(p)
                     }
                     "isUnmeteredNetwork" -> {
                         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -278,6 +290,11 @@ class MainActivity : AudioServiceActivity() {
             arrayOf(Manifest.permission.POST_NOTIFICATIONS),
             notifReqCode
         )
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
     }
 
     override fun onRequestPermissionsResult(

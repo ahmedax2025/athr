@@ -125,7 +125,7 @@ void main() {
 
   testWidgets('BVL N49 viewport renders Home with memorial card cleanly',
       (tester) async {
-    SharedPreferences.setMockInitialValues({'show_memorial': false});
+    SharedPreferences.setMockInitialValues({});
     await AppSettingsController.instance.load();
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
@@ -133,7 +133,15 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(const AthrApp());
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AthrTheme.light(),
+        home: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: HomePage(),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('عبدالوكيل عبدالسيد محمد'), findsOneWidget);
     expect(find.text('وردك اليوم'), findsOneWidget);

@@ -702,48 +702,93 @@ class _QuranAudioPageState extends State<QuranAudioPage>
 
   Future<void> _pickReciterSheet() async {
     final reciters = cloud.reciters;
+    String query = '';
     await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.all(16),
-          children: [
-            const Text(
-              'اختر القارئ',
-              style: TextStyle(
-                fontFamily: 'Amiri',
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final filtered = query.trim().isEmpty
+              ? reciters
+              : reciters
+                  .where((r) =>
+                      r.name.contains(query.trim()) ||
+                      r.riwaya.contains(query.trim()) ||
+                      r.kind.contains(query.trim()))
+                  .toList();
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.72,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'اختر القارئ (${reciters.length})',
+                      style: const TextStyle(
+                        fontFamily: 'Amiri',
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      onChanged: (v) => setSheetState(() => query = v),
+                      decoration: InputDecoration(
+                        hintText: 'ابحث باسم الشيخ (السديس، القطامي، عبد الباسط...)',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        isDense: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final r = filtered[i];
+                          return ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: r.id == audio.reciterId
+                                  ? AthrPalette.gold
+                                  : AthrPalette.petroleum,
+                              child: Icon(
+                                Icons.record_voice_over_rounded,
+                                color: r.id == audio.reciterId
+                                    ? AthrPalette.petroleumDeep
+                                    : AthrPalette.goldLight,
+                              ),
+                            ),
+                            title: Text(
+                              r.name,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Text(
+                              '${r.riwaya} · ${r.kind} · محمل: ${audio.downloadedCountFor(r.id)}/114',
+                            ),
+                            trailing: r.id == audio.reciterId
+                                ? const Icon(Icons.check_circle_rounded,
+                                    color: AthrPalette.goldDark)
+                                : null,
+                            onTap: () async {
+                              Navigator.pop(ctx);
+                              await audio.selectReciter(r.id);
+                              _refreshDiskSize();
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 8),
-            for (final r in reciters)
-              ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: r.id == audio.reciterId
-                      ? AthrPalette.gold
-                      : AthrPalette.petroleum,
-                  child: Icon(
-                    Icons.record_voice_over_rounded,
-                    color: r.id == audio.reciterId
-                        ? AthrPalette.petroleumDeep
-                        : AthrPalette.goldLight,
-                  ),
-                ),
-                title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('${r.riwaya} · ${r.kind} · محمل: ${audio.downloadedCountFor(r.id)}/114'),
-                trailing: r.id == audio.reciterId
-                    ? const Icon(Icons.check_circle_rounded, color: AthrPalette.goldDark)
-                    : null,
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  await audio.selectReciter(r.id);
-                  _refreshDiskSize();
-                },
-              ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

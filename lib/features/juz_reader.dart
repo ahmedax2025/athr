@@ -488,24 +488,30 @@ class JuzCompletionCelebrationPage extends StatelessWidget {
                     ),
                   ),
                   if (recipients.isNotEmpty) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     Container(
+                      width: double.infinity,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 5,
+                        horizontal: 16,
+                        vertical: 10,
                       ),
                       decoration: BoxDecoration(
+                        color: AthrPalette.gold.withValues(alpha: 0.14),
                         border: Border.all(
-                          color: AthrPalette.goldLight.withValues(alpha: 0.45),
+                          color: AthrPalette.goldLight.withValues(alpha: 0.72),
+                          width: 1.2,
                         ),
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(16),
                       ),
                       child: Text(
                         banner,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: AthrPalette.goldLight,
-                          fontSize: 12.5,
+                          fontFamily: 'Amiri',
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          height: 1.45,
                         ),
                       ),
                     ),
@@ -521,6 +527,7 @@ class JuzCompletionCelebrationPage extends StatelessWidget {
                 children: [
                   const Text(
                     'الدعاء المأثور',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'Amiri',
                       fontSize: 22,
@@ -530,10 +537,12 @@ class JuzCompletionCelebrationPage extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     dua,
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontFamily: 'Amiri',
-                      fontSize: 19,
-                      height: 1.85,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      height: 1.9,
                     ),
                   ),
                   const Divider(height: 22),

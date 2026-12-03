@@ -31,10 +31,13 @@ class AthrAlarmReceiver : BroadcastReceiver() {
             val nextPrayerMillis = intent.getLongExtra("nextPrayerMillis", -1L)
             val snoozeCount = intent.getIntExtra("snoozeCount", 0)
             val isTest = intent.getBooleanExtra("isTest", false)
+            val triggerAtMillis = intent.getLongExtra("triggerAtMillis", -1L)
+            val isStale = !isTest && triggerAtMillis > 0L &&
+                (System.currentTimeMillis() - triggerAtMillis) > 120_000L
 
             when (kind) {
                 "adhan" -> {
-                    if (playSound || isTest) {
+                    if ((playSound || isTest) && !isStale) {
                         val resolvedAudio = AthrNotificationHelper.resolveLocalAudioPath(context, audioPath, muezzinId)
                         AthrAdhanService.start(
                             context = context,
@@ -53,6 +56,20 @@ class AthrAlarmReceiver : BroadcastReceiver() {
                             body = body,
                             channelId = channelId,
                             playSound = false
+                        )
+                    }
+                }
+
+                "fajr_verse" -> {
+                    if (!isStale) {
+                        AthrAdhanService.start(
+                            context = context,
+                            notifId = id,
+                            title = title,
+                            body = body,
+                            audioPath = "raw://fajr_tahajjud_qatami",
+                            playMode = "full",
+                            isPreview = isTest
                         )
                     }
                 }

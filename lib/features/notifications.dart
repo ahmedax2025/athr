@@ -88,6 +88,28 @@ class NotificationScheduler {
           );
         }
 
+        if (name == 'الفجر' && settings.fajrVerseReminder) {
+          final verseTime =
+              time.subtract(Duration(minutes: settings.fajrVerseMinutes));
+          if (verseTime.isAfter(now)) {
+            specs.add(
+              ScheduledAlarmSpec(
+                id: idSeq++,
+                triggerAtMillis: verseTime.millisecondsSinceEpoch,
+                title: 'قيام الليل والفجر · تذكرة قرآنية',
+                body:
+                    '﴿تَتَجَافَىٰ جُنُوبُهُمْ عَنِ الْمَضَاجِعِ يَدْعُونَ رَبَّهُمْ خَوْفًا وَطَمَعًا وَمِمَّا رَزَقْنَاهُمْ يُنفِقُونَ﴾ · بصوت الشيخ ناصر القطامي',
+                channelId: 'athr_prayer_pre_post',
+                playSound: true,
+                kind: 'fajr_verse',
+                prayerName: 'الفجر',
+                audioPath: 'raw://fajr_tahajjud_qatami',
+                playMode: 'full',
+              ),
+            );
+          }
+        }
+
         if (settings.prePrayerMinutes > 0) {
           final preTime =
               time.subtract(Duration(minutes: settings.prePrayerMinutes));
@@ -246,7 +268,7 @@ class NotificationScheduler {
 }
 
 class NotificationsHubPage extends StatefulWidget {
-  const NotificationsHubPage({super.key, this.initialTab = 0});
+  const NotificationsHubPage({super.key, this.initialTab = 2});
   final int initialTab;
 
   @override
@@ -298,57 +320,155 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return AnimatedBuilder(
       animation: Listenable.merge([settings, cloud]),
       builder: (context, _) => Scaffold(
-        appBar: AppBar(
-          title: const Text('مركز التنبيهات والأذان'),
-          bottom: TabBar(
-            controller: _tabs,
-            indicatorColor: AthrPalette.goldLight,
-            labelColor: AthrPalette.goldLight,
-            unselectedLabelColor: AthrPalette.inkDark.withValues(alpha: 0.72),
-            tabs: [
-              Tab(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text('الإشعارات'),
-                    if (cloud.unreadInboxCount > 0) ...[
-                      const SizedBox(width: 5),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AthrPalette.goldLight,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '${cloud.unreadInboxCount}',
-                          style: const TextStyle(
-                            color: AthrPalette.petroleumDeep,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
+        body: Column(
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [
+                    AthrPalette.petroleumDeep,
+                    AthrPalette.petroleum,
+                  ],
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                ),
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(26),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AthrPalette.petroleumDeep.withValues(alpha: 0.24),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          IconButton(
+                            onPressed: () => Navigator.maybePop(context),
+                            icon: const Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              color: AthrPalette.inkDark,
+                              size: 20,
+                            ),
                           ),
+                          const Expanded(
+                            child: Text(
+                              'مركز التنبيهات والأذان',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'Amiri',
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                                color: AthrPalette.inkDark,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'تحديث',
+                            onPressed: _refreshDiagnostics,
+                            icon: const Icon(
+                              Icons.refresh_rounded,
+                              color: AthrPalette.goldLight,
+                              size: 21,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AthrPalette.gold.withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: TabBar(
+                          controller: _tabs,
+                          dividerColor: Colors.transparent,
+                          indicatorSize: TabBarIndicatorSize.tab,
+                          indicator: BoxDecoration(
+                            color: isDark
+                                ? AthrPalette.gold
+                                : AthrPalette.goldLight,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          labelColor: AthrPalette.petroleumDeep,
+                          labelStyle: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12.5,
+                          ),
+                          unselectedLabelColor:
+                              AthrPalette.inkDark.withValues(alpha: 0.82),
+                          tabs: [
+                            Tab(
+                              height: 36,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Flexible(
+                                    child: Text(
+                                      'الإشعارات',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (cloud.unreadInboxCount > 0) ...[
+                                    const SizedBox(width: 5),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AthrPalette.petroleumDeep,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        '${cloud.unreadInboxCount}',
+                                        style: const TextStyle(
+                                          color: AthrPalette.goldLight,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const Tab(height: 36, text: 'الأذان والتذكير'),
+                            const Tab(height: 36, text: 'جاهزية التنبيهات'),
+                          ],
                         ),
                       ),
                     ],
-                  ],
+                  ),
                 ),
               ),
-              const Tab(text: 'الأذان والتذكير'),
-              const Tab(text: 'جاهزية التنبيهات'),
-            ],
-          ),
-        ),
-        body: TabBarView(
-          controller: _tabs,
-          children: [
-            _buildNoticesTab(),
-            _buildAdhanSettingsTab(),
-            _buildReadinessTab(),
+            ),
+            Expanded(
+              child: TabBarView(
+                controller: _tabs,
+                children: [
+                  _buildNoticesTab(),
+                  _buildAdhanSettingsTab(),
+                  _buildReadinessTab(),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -358,87 +478,229 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
   Widget _buildNoticesTab() {
     final inbox = cloud.inbox;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              'صندوق الوارد الشخصي',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-            if (cloud.unreadInboxCount > 0)
-              TextButton.icon(
-                onPressed: () => cloud.markAllInboxRead(),
-                icon: const Icon(Icons.done_all_rounded, size: 17),
-                label: const Text('تحديد الكل كمقروء'),
+        SatinCard(
+          darkAccent: true,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AthrPalette.goldLight.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AthrPalette.goldLight.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.notifications_active_outlined,
+                  color: AthrPalette.goldLight,
+                ),
               ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'صندوق الوارد الشخصي',
+                      style: TextStyle(
+                        color: AthrPalette.inkDark,
+                        fontFamily: 'Amiri',
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      cloud.unreadInboxCount > 0
+                          ? 'لديك ${cloud.unreadInboxCount} إشعارات غير مقروءة'
+                          : 'جميع إشعاراتك محدثة ومقروءة',
+                      style: TextStyle(
+                        color: AthrPalette.inkDark.withValues(alpha: 0.78),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (cloud.unreadInboxCount > 0)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: AthrPalette.goldLight,
+                  ),
+                  onPressed: () => cloud.markAllInboxRead(),
+                  icon: const Icon(Icons.done_all_rounded, size: 17),
+                  label: const Text('قراءة الكل', style: TextStyle(fontSize: 12)),
+                ),
+            ],
+          ),
         ),
+        const SizedBox(height: 12),
+        if (PlatformBridge.isAndroid) ...[
+          Builder(
+            builder: (context) {
+              final d = _diag;
+              final allReady = d.notificationsEnabled &&
+                  d.exactAlarmAllowed &&
+                  d.ignoringBatteryOptimizations;
+              return SatinCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                borderColor: allReady
+                    ? AthrPalette.success.withValues(alpha: 0.45)
+                    : AthrPalette.warning.withValues(alpha: 0.72),
+                onTap: () => _tabs.animateTo(2),
+                child: Row(
+                  children: [
+                    Icon(
+                      allReady
+                          ? Icons.verified_rounded
+                          : Icons.warning_amber_rounded,
+                      color:
+                          allReady ? AthrPalette.success : AthrPalette.warning,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            allReady
+                                ? 'جاهزية التنبيهات والأذان مكتملة ✓'
+                                : 'تحتاج التنبيهات لتفعيل إذن لضمان دقة الأذان',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            allReady
+                                ? 'الإشعارات والمنبهات الدقيقة واستثناء البطارية مفعّلة'
+                                : 'اضغط هنا لفتح «جاهزية التنبيهات» وإتمام الإعداد',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_left_rounded,
+                      color:
+                          allReady ? AthrPalette.success : AthrPalette.warning,
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+        ],
         if (inbox.isEmpty)
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.inbox_outlined),
-              title: Text('صندوق الوارد فارغ حاليًا'),
-              subtitle: Text('ستظهر هنا إشعارات الختمات وتنبيهات التطبيق'),
+          const SatinCard(
+            padding: EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(Icons.inbox_outlined, color: AthrPalette.goldDark),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'صندوق الوارد فارغ حاليًا',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'ستظهر هنا إشعارات الختمات وتنبيهات التطبيق',
+                        style: TextStyle(fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           )
         else
           for (final item in inbox.take(30))
-            Card(
-              child: ListTile(
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SatinCard(
+                padding: EdgeInsets.zero,
                 onTap: () => _openNoticeTarget(item),
-                leading: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    CircleAvatar(
-                      backgroundColor: AthrPalette.petroleum.withValues(
-                        alpha: item.read ? 0.08 : 0.16,
-                      ),
-                      child: Icon(
-                        _iconForRoute(item.route),
-                        color: item.read
-                            ? AthrPalette.inkMutedLight
-                            : AthrPalette.petroleum,
-                      ),
-                    ),
-                    if (!item.read)
-                      const Positioned(
-                        right: -2,
-                        top: -2,
-                        child: CircleAvatar(
-                          radius: 5,
-                          backgroundColor: AthrPalette.goldDark,
+                child: ListTile(
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                  leading: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AthrPalette.petroleum.withValues(
+                            alpha: item.read ? 0.08 : 0.16,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          _iconForRoute(item.route),
+                          color: item.read
+                              ? AthrPalette.inkMutedLight
+                              : AthrPalette.petroleum,
                         ),
                       ),
-                  ],
-                ),
-                title: Text(
-                  item.title,
-                  style: TextStyle(
-                    fontWeight: item.read ? FontWeight.normal : FontWeight.bold,
+                      if (!item.read)
+                        const Positioned(
+                          right: -2,
+                          top: -2,
+                          child: CircleAvatar(
+                            radius: 5,
+                            backgroundColor: AthrPalette.goldDark,
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (item.body.isNotEmpty) Text(item.body),
-                    const SizedBox(height: 2),
-                    Text(
-                      _formatNoticeDate(item.createdAt),
-                      style: Theme.of(context).textTheme.bodySmall,
+                  title: Text(
+                    item.title,
+                    style: TextStyle(
+                      fontWeight:
+                          item.read ? FontWeight.w500 : FontWeight.bold,
                     ),
-                  ],
+                  ),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (item.body.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(item.body),
+                      ],
+                      const SizedBox(height: 3),
+                      Text(
+                        _formatNoticeDate(item.createdAt),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                  trailing: item.route != null
+                      ? const Icon(Icons.chevron_left_rounded)
+                      : null,
                 ),
-                trailing: item.route != null
-                    ? const Icon(Icons.chevron_left_rounded)
-                    : null,
               ),
             ),
-        const SizedBox(height: 18),
-        const Text(
-          'الإعلانات والتوجيهات العامة',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        const SizedBox(height: 16),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            'الإعلانات والتوجيهات العامة',
+            style: TextStyle(
+              fontFamily: 'Amiri',
+              fontWeight: FontWeight.bold,
+              fontSize: 20,
+            ),
+          ),
         ),
         const SizedBox(height: 8),
         FutureBuilder<String?>(
@@ -451,13 +713,28 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
             }
             final service = KhatmaService.instance;
             if (service == null) {
-              return Card(
-                child: ListTile(
-                  leading: const Icon(Icons.cloud_off_outlined),
-                  title: const Text('الإشعارات السحابية غير متصلة حاليًا'),
-                  subtitle: Text(
-                    initSnap.data ?? 'تعمل التنبيهات المحلية دون إنترنت.',
-                  ),
+              return SatinCard(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    const Icon(Icons.cloud_off_outlined),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'الإشعارات السحابية غير متصلة حاليًا',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            initSnap.data ?? 'تعمل التنبيهات المحلية دون إنترنت.',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               );
             }
@@ -469,8 +746,10 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
                   .snapshots(),
               builder: (context, snap) {
                 if (snap.hasError) {
-                  return const Card(
+                  return const SatinCard(
+                    padding: EdgeInsets.all(14),
                     child: ListTile(
+                      contentPadding: EdgeInsets.zero,
                       leading: Icon(Icons.info_outline),
                       title: Text('لا يمكن عرض الإعلانات العامة حاليًا'),
                     ),
@@ -479,9 +758,14 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
                 if (!snap.hasData) return const AthrSkeletonCard();
                 final docs = snap.data!.docs;
                 if (docs.isEmpty) {
-                  return const Card(
+                  return const SatinCard(
+                    padding: EdgeInsets.all(14),
                     child: ListTile(
-                      leading: Icon(Icons.mark_email_read_outlined),
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        Icons.mark_email_read_outlined,
+                        color: AthrPalette.goldDark,
+                      ),
                       title: Text('لا توجد إعلانات منشورة حاليًا'),
                     ),
                   );
@@ -489,14 +773,29 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
                 return Column(
                   children: docs.map((doc) {
                     final d = doc.data();
-                    return Card(
-                      child: ListTile(
-                        leading: const Icon(
-                          Icons.campaign_outlined,
-                          color: AthrPalette.goldDark,
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: SatinCard(
+                        padding: EdgeInsets.zero,
+                        child: ListTile(
+                          leading: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: AthrPalette.gold.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: const Icon(
+                              Icons.campaign_outlined,
+                              color: AthrPalette.goldDark,
+                            ),
+                          ),
+                          title: Text(
+                            d['title'] as String? ?? 'إعلان',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(d['body'] as String? ?? ''),
                         ),
-                        title: Text(d['title'] as String? ?? 'إعلان'),
-                        subtitle: Text(d['body'] as String? ?? ''),
                       ),
                     );
                   }).toList(),
@@ -565,49 +864,163 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
     );
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
-        Card(
+        SatinCard(
+          darkAccent: true,
+          padding: const EdgeInsets.all(15),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
-                child: Text(
-                  'تفعيل تنبيه الأذان لكل صلاة',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AthrPalette.goldLight.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AthrPalette.goldLight.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.mosque_outlined,
+                      color: AthrPalette.goldLight,
+                      size: 21,
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'إعدادات الأذان والمؤذن',
+                          style: TextStyle(
+                            color: AthrPalette.inkDark,
+                            fontFamily: 'Amiri',
+                            fontSize: 19,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          '${selectedVoice.name} · ${settings.adhanPlayMode == 'short' ? 'أذان مختصر' : 'أذان كامل'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AthrPalette.goldLight.withValues(alpha: 0.92),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              for (final p in trackedPrayers)
-                SwitchListTile(
-                  title: Text(p),
-                  value: settings.isPrayerAdhanEnabled(p),
-                  onChanged: (v) async {
-                    await settings.setPrayerAdhanEnabled(p, v);
-                    await NotificationScheduler.rescheduleFromCurrentSettings();
-                    _refreshDiagnostics();
-                  },
-                ),
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
+        SatinCard(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'تفعيل تنبيه الأذان لكل صلاة',
+                      style: TextStyle(
+                        fontFamily: 'Amiri',
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'اضغط للتبديل',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AthrPalette.goldDark.withValues(alpha: 0.9),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final prayer in trackedPrayers)
+                    Builder(
+                      builder: (context) {
+                        final enabled = settings.isPrayerAdhanEnabled(prayer);
+                        return FilterChip(
+                          selected: enabled,
+                          showCheckmark: false,
+                          avatar: Icon(
+                            enabled
+                                ? Icons.notifications_active_rounded
+                                : Icons.notifications_off_outlined,
+                            size: 16,
+                            color: enabled
+                                ? AthrPalette.petroleumDeep
+                                : AthrPalette.inkMutedLight,
+                          ),
+                          label: Text(
+                            prayer,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: enabled ? AthrPalette.petroleumDeep : null,
+                            ),
+                          ),
+                          selectedColor: AthrPalette.goldLight,
+                          backgroundColor: AthrPalette.petroleum
+                              .withValues(alpha: 0.08),
+                          side: BorderSide(
+                            color: enabled
+                                ? AthrPalette.goldDark
+                                : AthrPalette.gold.withValues(alpha: 0.25),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          onSelected: (v) async {
+                            await settings.setPrayerAdhanEnabled(prayer, v);
+                            await NotificationScheduler
+                                .rescheduleFromCurrentSettings();
+                            _refreshDiagnostics();
+                          },
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
 
         // Voice Selection, Offline Cache & Fajr Specialization
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'صوت المؤذن',
-                      style:
-                          TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        SatinCard(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'صوت المؤذن',
+                    style: TextStyle(
+                      fontFamily: 'Amiri',
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
                     ),
+                  ),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -663,7 +1076,40 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const Divider(height: 20),
-                for (final v in voices) _voiceTile(v),
+                DropdownButtonFormField<String>(
+                  value: voices.any((v) => v.id == settings.muezzinId)
+                      ? settings.muezzinId
+                      : voices.first.id,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'اختر صوت المؤذن (${voices.length} مؤذنًا)',
+                  ),
+                  items: [
+                    for (final v in voices)
+                      DropdownMenuItem(
+                        value: v.id,
+                        child: Text(
+                          v.isCachedOffline ? '${v.name} ✓' : v.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (val) async {
+                    if (val == null) return;
+                    await settings.setMuezzinId(val);
+                    final chosen = voices.firstWhere(
+                      (v) => v.id == val,
+                      orElse: () => voices.first,
+                    );
+                    if (chosen.effectiveUrl.startsWith('https://') &&
+                        !chosen.isCachedOffline) {
+                      await cloud.downloadAdhanVoice(val, silent: false);
+                    }
+                    await NotificationScheduler.rescheduleFromCurrentSettings();
+                  },
+                ),
+                const SizedBox(height: 8),
+                _selectedVoiceStatusTile(selectedVoice),
                 const Divider(height: 20),
                 DropdownButtonFormField<String>(
                   value: settings.fajrMuezzinId ?? '',
@@ -689,13 +1135,25 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
               ],
             ),
           ),
-        ),
         const SizedBox(height: 10),
 
         // Reminders & Custom Times
-        Card(
+        SatinCard(
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
+                child: Text(
+                  'التذكيرات الذكية ومتابعة الصلاة',
+                  style: TextStyle(
+                    fontFamily: 'Amiri',
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+              ),
               ListTile(
                 title: const Text('التنبيه قبل الصلاة'),
                 subtitle: Text(
@@ -732,6 +1190,54 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
                   await NotificationScheduler.rescheduleFromCurrentSettings();
                 },
               ),
+              SwitchListTile(
+                title: const Text('تذكير قبل صلاة الفجر'),
+                subtitle: Text(
+                  'تذكير صوتي قبل أذان الفجر بـ ${settings.fajrVerseMinutes} دقيقة',
+                ),
+                value: settings.fajrVerseReminder,
+                onChanged: (v) async {
+                  await settings.setFajrVerseReminder(v);
+                  await NotificationScheduler.rescheduleFromCurrentSettings();
+                },
+              ),
+              if (settings.fajrVerseReminder)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Row(
+                    children: [
+                      const Text('قبل الفجر بـ:', style: TextStyle(fontSize: 12.5)),
+                      const SizedBox(width: 8),
+                      DropdownButton<int>(
+                        value: [5, 10, 15, 20, 30]
+                                .contains(settings.fajrVerseMinutes)
+                            ? settings.fajrVerseMinutes
+                            : 15,
+                        underline: const SizedBox.shrink(),
+                        items: const [5, 10, 15, 20, 30]
+                            .map((m) => DropdownMenuItem(value: m, child: Text('$m د')))
+                            .toList(),
+                        onChanged: (v) async {
+                          if (v == null) return;
+                          await settings.setFajrVerseReminder(true, minutes: v);
+                          await NotificationScheduler.rescheduleFromCurrentSettings();
+                        },
+                      ),
+                      const Spacer(),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          setState(() => _previewing = true);
+                          await PlatformBridge.previewAdhanAudio(
+                            audioPath: 'raw://fajr_tahajjud_qatami',
+                            playMode: 'full',
+                          );
+                        },
+                        icon: const Icon(Icons.volume_up_outlined, size: 16),
+                        label: const Text('معاينة الآية', style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                ),
               _timeReminderTile(
                 title: 'تذكير قيام الليل والوتر',
                 enabled: settings.nightPrayerReminder,
@@ -784,7 +1290,7 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
     );
   }
 
-  Widget _voiceTile(AdhanVoiceItem v) {
+  Widget _selectedVoiceStatusTile(AdhanVoiceItem v) {
     final progress = cloud.downloadProgressFor(v.id);
     final isDownloading = progress != null;
     final hasRemote = v.effectiveUrl.startsWith('https://');
@@ -793,62 +1299,63 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
         ? (v.attribution.isNotEmpty ? v.attribution : 'نغمة النظام المدمجة')
         : cached
             ? 'محمّل للاستماع دون إنترنت ✓'
-            : 'يستخدم نغمة النظام لحين التحميل';
+            : 'سيتم التحميل أو استخدام نغمة النظام احتياطيًا';
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: RadioListTile<String>(
-              contentPadding: EdgeInsets.zero,
-              value: v.id,
-              groupValue: settings.muezzinId,
-              title: Text(v.name, style: const TextStyle(fontSize: 14)),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(statusText, style: const TextStyle(fontSize: 11.5)),
-                  if (isDownloading)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: LinearProgressIndicator(value: progress),
-                    ),
-                ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                statusText,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: cached ? AthrPalette.success : null,
+                  fontWeight: cached ? FontWeight.w600 : FontWeight.normal,
+                ),
               ),
-              onChanged: (val) async {
-                if (val == null) return;
-                await settings.setMuezzinId(val);
-                if (hasRemote && !cached) {
-                  await cloud.downloadAdhanVoice(val, silent: false);
-                }
-                await NotificationScheduler.rescheduleFromCurrentSettings();
-              },
             ),
-          ),
-          if (hasRemote && !isDownloading)
-            IconButton(
-              tooltip: cached ? 'حذف النسخة المحفوظة' : 'تحميل الآن',
-              icon: Icon(
-                cached
-                    ? Icons.delete_outline_rounded
-                    : Icons.download_for_offline_outlined,
-                color: cached ? AthrPalette.success : AthrPalette.petroleum,
-              ),
-              onPressed: () async {
-                if (cached) {
-                  await cloud.deleteLocalAdhanVoice(v.id);
-                } else {
-                  final p = await cloud.downloadAdhanVoice(v.id, silent: false);
-                  if (mounted && p == null) {
-                    showAthrSnack(context, 'تعذر تحميل ملف الأذان حاليًا');
+            if (hasRemote && !isDownloading)
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: Icon(
+                  cached
+                      ? Icons.delete_outline_rounded
+                      : Icons.download_for_offline_outlined,
+                  size: 18,
+                  color: cached ? AthrPalette.danger : AthrPalette.petroleum,
+                ),
+                label: Text(
+                  cached ? 'حذف النسخة' : 'تحميل الآن',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: cached ? AthrPalette.danger : null,
+                  ),
+                ),
+                onPressed: () async {
+                  if (cached) {
+                    await cloud.deleteLocalAdhanVoice(v.id);
+                  } else {
+                    final p =
+                        await cloud.downloadAdhanVoice(v.id, silent: false);
+                    if (mounted && p == null) {
+                      showAthrSnack(context, 'تعذر تحميل ملف الأذان حاليًا');
+                    }
                   }
-                }
-                await NotificationScheduler.rescheduleFromCurrentSettings();
-              },
-            ),
-        ],
-      ),
+                  await NotificationScheduler.rescheduleFromCurrentSettings();
+                },
+              ),
+          ],
+        ),
+        if (isDownloading)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: LinearProgressIndicator(value: progress),
+          ),
+      ],
     );
   }
 
@@ -912,11 +1419,71 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
     );
     final audioReady =
         chosenVoice.effectiveUrl.isEmpty || chosenVoice.isCachedOffline;
+    final checksPassed = (_diag.notificationsEnabled ? 1 : 0) +
+        (_diag.exactAlarmAllowed ? 1 : 0) +
+        (_diag.ignoringBatteryOptimizations ? 1 : 0) +
+        (audioReady ? 1 : 0);
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
         if (_loadingDiag) const LinearProgressIndicator(),
+        SatinCard(
+          darkAccent: true,
+          padding: const EdgeInsets.all(15),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: AthrPalette.goldLight.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AthrPalette.goldLight.withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Center(
+                  child: Text(
+                    '$checksPassed/4',
+                    style: const TextStyle(
+                      color: AthrPalette.goldLight,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'جاهزية الأذان والتنبيهات الفورية',
+                      style: TextStyle(
+                        color: AthrPalette.inkDark,
+                        fontFamily: 'Amiri',
+                        fontSize: 18.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      checksPassed == 4
+                          ? 'جميع الأذونات والملفات جاهزة للعمل بدقة ✓'
+                          : 'أكمل البنود المتبقية لضمان عدم تأخر الأذان',
+                      style: TextStyle(
+                        color: AthrPalette.inkDark.withValues(alpha: 0.8),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         _diagTile(
           title: 'إذن الإشعارات (Android 13+ / 15)',
           ok: _diag.notificationsEnabled,
@@ -1063,15 +1630,31 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
     required String actionLabel,
     required VoidCallback onAction,
   }) {
-    return Card(
-      child: ListTile(
-        leading: Icon(
-          ok ? Icons.verified_rounded : Icons.warning_amber_rounded,
-          color: ok ? AthrPalette.success : AthrPalette.warning,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SatinCard(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          leading: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: (ok ? AthrPalette.success : AthrPalette.warning)
+                  .withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(
+              ok ? Icons.verified_rounded : Icons.warning_amber_rounded,
+              color: ok ? AthrPalette.success : AthrPalette.warning,
+            ),
+          ),
+          title:
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+          trailing: TextButton(onPressed: onAction, child: Text(actionLabel)),
         ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(subtitle),
-        trailing: TextButton(onPressed: onAction, child: Text(actionLabel)),
       ),
     );
   }
