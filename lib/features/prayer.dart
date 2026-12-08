@@ -7,9 +7,11 @@ import '../core/services/platform_bridge.dart';
 import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/utils/hijri_date.dart';
+import '../core/utils/hijri_occasions.dart';
 import '../core/widgets/athr_components.dart';
 import 'notifications.dart';
 import 'prayer_tracking.dart';
+import 'qibla_compass.dart';
 
 const cities = <String, (double, double)>{
   // مصر
@@ -545,6 +547,23 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
         title: const Text('مواقيت الصلاة'),
         actions: [
           IconButton(
+            tooltip: 'اتجاه القبلة',
+            icon: const Icon(Icons.explore_outlined),
+            onPressed: () {
+              final coords = _coordinates ?? Coordinates(30.0444, 31.2357);
+              Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => QiblaCompassPage(
+                    latitude: coords.latitude,
+                    longitude: coords.longitude,
+                    locationLabel: locationDisplay,
+                  ),
+                ),
+              );
+            },
+          ),
+          IconButton(
             tooltip: 'إعدادات الحساب والموقع',
             icon: const Icon(Icons.tune_rounded),
             onPressed: _openCalculationSettings,
@@ -718,6 +737,36 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
                               fontSize: 11.2,
                             ),
                           ),
+                          if (HijriOccasions.forDate(
+                                _now,
+                                hijriAdjustment: settings.hijriAdjustment,
+                              )
+                              case final occasion?) ...[
+                            const SizedBox(height: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AthrPalette.gold.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: AthrPalette.gold.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Text(
+                                occasion.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AthrPalette.goldLight,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,

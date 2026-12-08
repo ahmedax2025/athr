@@ -325,4 +325,21 @@ class PlatformBridge {
       return false;
     }
   }
+
+  static Future<void> updatePrayerWidget({
+    required String nextName,
+    required String nextTime,
+    required String city,
+    required String hijriDate,
+  }) async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<bool>('updatePrayerWidget', {
+        'nextName': nextName,
+        'nextTime': nextTime,
+        'city': city,
+        'hijriDate': hijriDate,
+      });
+    } catch (_) {}
+  }
 }

@@ -159,6 +159,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await cloud.loadCached();
     final snap = await PrayerCalculator.loadCurrentSnapshot(nowOverride: _now);
     final tracked = PrayerJournal(prefs).count(_now);
+    final nextTime = snap.nextPrayerTime;
+    final h12 = nextTime.hour % 12 == 0 ? 12 : nextTime.hour % 12;
+    final formatted =
+        '${h12.toString().padLeft(2, '0')}:${nextTime.minute.toString().padLeft(2, '0')} ${nextTime.hour >= 12 ? 'م' : 'ص'}';
+    PlatformBridge.updatePrayerWidget(
+      nextName: snap.nextPrayerName,
+      nextTime: formatted,
+      city: snap.locationLabel,
+      hijriDate: HijriDate.formatHijri(
+        _now,
+        adjustment: settings.hijriAdjustment,
+      ),
+    );
     if (mounted) {
       setState(() {
         _prayer = snap;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:qcf_quran/qcf_quran.dart' as qcf;
 import '../../features/quran_audio.dart';
 import '../../features/quran_radio.dart';
+import '../services/sleep_timer_service.dart';
 import '../theme/athr_theme.dart';
 
 /// Sleek floating mini-player bar for active Quran Radio or Surah recitation.
@@ -12,9 +13,10 @@ class AthrMiniPlayerBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final radio = QuranRadioController.instance;
     final audio = QuranAudioController.instance;
+    final sleepTimer = AudioSleepTimer.instance;
 
     return AnimatedBuilder(
-      animation: Listenable.merge([radio, audio]),
+      animation: Listenable.merge([radio, audio, sleepTimer]),
       builder: (context, _) {
         final radioActive =
             radio.current != null && (radio.isPlaying || radio.isLoading);
@@ -120,6 +122,22 @@ class AthrMiniPlayerBar extends StatelessWidget {
                               ),
                             ),
                           ],
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: sleepTimer.isActive
+                            ? 'مؤقت النوم: ${sleepTimer.remainingLabel}'
+                            : 'مؤقت النوم الصوتي',
+                        onPressed: () => showSleepTimerSheet(context),
+                        icon: Icon(
+                          sleepTimer.isActive
+                              ? Icons.bedtime_rounded
+                              : Icons.bedtime_outlined,
+                          color: sleepTimer.isActive
+                              ? AthrPalette.goldLight
+                              : AthrPalette.inkDark.withValues(alpha: 0.78),
+                          size: 20,
                         ),
                       ),
                       IconButton(

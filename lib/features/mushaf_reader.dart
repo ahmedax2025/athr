@@ -8,6 +8,7 @@ import '../core/services/platform_bridge.dart';
 import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
+import 'ayah_tafsir_sheet.dart';
 import 'daily_wird.dart';
 import 'quran.dart';
 import 'quran_audio.dart';
@@ -600,9 +601,10 @@ class _MushafReaderState extends State<MushafReader> {
         }
 
         final paperStyle = settings.mushafPaper;
-        final isNight = paperStyle == 'night';
+        final isNight = paperStyle == 'night' || paperStyle == 'serenity';
         final paperColor = switch (paperStyle) {
           'night' => const Color(0xFF0E1D21),
+          'serenity' => const Color(0xFF1F323E),
           'white' => const Color(0xFFFFFDF8),
           _ => const Color(0xFFF6EFE0),
         };
@@ -643,6 +645,9 @@ class _MushafReaderState extends State<MushafReader> {
                                   itemCount: qcf.totalPagesCount,
                                   onPageChanged: (idx) {
                                     final nextPage = idx + 1;
+                                    if (settings.hapticsEnabled) {
+                                      HapticFeedback.selectionClick();
+                                    }
                                     setState(() => _page = nextPage);
                                     _recordRead(nextPage);
                                   },
@@ -769,6 +774,18 @@ class _MushafReaderState extends State<MushafReader> {
                                   ),
                                 ],
                               ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'تفسير وآيات الصفحة ومشاركتها',
+                            color: AthrPalette.goldLight,
+                            icon: const Icon(
+                              Icons.auto_stories_outlined,
+                              size: 20,
+                            ),
+                            onPressed: () => showPageTafsirSheet(
+                              context,
+                              pageNumber: _page,
                             ),
                           ),
                           IconButton(
@@ -1041,11 +1058,13 @@ class _MushafReaderState extends State<MushafReader> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      _paperChip('كريمي مريح', 'cream'),
-                      const SizedBox(width: 8),
-                      _paperChip('ورق أبيض', 'white'),
-                      const SizedBox(width: 8),
-                      _paperChip('وضع ليلي', 'night'),
+                      _paperChip('كريمي', 'cream'),
+                      const SizedBox(width: 6),
+                      _paperChip('أبيض', 'white'),
+                      const SizedBox(width: 6),
+                      _paperChip('بترولي', 'serenity'),
+                      const SizedBox(width: 6),
+                      _paperChip('ليلي', 'night'),
                     ],
                   ),
                   const SizedBox(height: 14),

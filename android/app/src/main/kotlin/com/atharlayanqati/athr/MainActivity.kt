@@ -202,6 +202,16 @@ class MainActivity : AudioServiceActivity() {
                             result.success(sharePngFile(bytes, fileName, text))
                         }
                     }
+                    "updatePrayerWidget" -> {
+                        val nextName = call.argument<String>("nextName") ?: "الصلاة القادمة"
+                        val nextTime = call.argument<String>("nextTime") ?: "--:--"
+                        val city = call.argument<String>("city") ?: "القاهرة"
+                        val hijriDate = call.argument<String>("hijriDate") ?: "أثر لا ينقطع"
+                        AthrPrayerWidgetProvider.saveAndRefresh(
+                            this, nextName, nextTime, city, hijriDate
+                        )
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

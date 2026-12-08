@@ -7,7 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/services/platform_bridge.dart';
 import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
+import '../core/utils/hijri_date.dart';
 import '../core/widgets/athr_components.dart';
+import '../core/widgets/athr_share_card.dart';
 import 'juz_reader.dart';
 import 'khatma_service.dart';
 
@@ -695,6 +697,26 @@ class KhatmaDetail extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
+                    if (isAllDone) ...[
+                      const SizedBox(height: 10),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AthrPalette.gold,
+                          foregroundColor: AthrPalette.petroleumDeep,
+                        ),
+                        onPressed: () => showKhatmaCertificateSheet(
+                          context,
+                          khatmaTitle: title,
+                          completedDateLabel: HijriDate.formatHijri(
+                            DateTime.now(),
+                          ),
+                          participantsCount:
+                              (data['memberCount'] as num?)?.toInt() ?? 1,
+                        ),
+                        icon: const Icon(Icons.workspace_premium_rounded),
+                        label: const Text('شهادة إتمام الختمة'),
+                      ),
+                    ],
                     if (description != null && description.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(

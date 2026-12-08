@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.atharlayanqati.athr"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "27.0.12077973"
 
     compileOptions {
@@ -20,15 +20,29 @@ android {
 
     defaultConfig {
         applicationId = "com.atharlayanqati.athr"
-        minSdk = 23
-        targetSdk = 35
+        minSdk = 24
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("athrRelease") {
+            storeFile = file("F:/athr/athr-upload.p12")
+            storeType = "pkcs12"
+            storePassword = System.getenv("ATHR_STORE_PASSWORD")
+            keyAlias = System.getenv("ATHR_KEY_ALIAS")
+            keyPassword = System.getenv("ATHR_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (!System.getenv("ATHR_STORE_PASSWORD").isNullOrBlank()) {
+                signingConfigs.getByName("athrRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
