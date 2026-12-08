@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../features/prophets_stories.dart';
 import '../../features/quran_audio.dart';
 import '../../features/quran_radio.dart';
 import '../theme/athr_theme.dart';
@@ -62,6 +63,12 @@ class AudioSleepTimer extends ChangeNotifier {
       final radio = QuranRadioController.instance;
       if (radio.isPlaying) {
         await radio.toggle();
+      }
+    } catch (_) {}
+    try {
+      final prophets = ProphetsAudioController.instance;
+      if (prophets.isPlaying) {
+        await prophets.togglePlay();
       }
     } catch (_) {}
   }

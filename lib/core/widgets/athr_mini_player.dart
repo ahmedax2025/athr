@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:qcf_quran/qcf_quran.dart' as qcf;
+import '../../features/prophets_stories.dart';
 import '../../features/quran_audio.dart';
 import '../../features/quran_radio.dart';
 import '../services/sleep_timer_service.dart';
@@ -13,28 +14,41 @@ class AthrMiniPlayerBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final radio = QuranRadioController.instance;
     final audio = QuranAudioController.instance;
+    final prophets = ProphetsAudioController.instance;
     final sleepTimer = AudioSleepTimer.instance;
 
     return AnimatedBuilder(
-      animation: Listenable.merge([radio, audio, sleepTimer]),
+      animation: Listenable.merge([radio, audio, prophets, sleepTimer]),
       builder: (context, _) {
-        final radioActive =
-            radio.current != null && (radio.isPlaying || radio.isLoading);
-        final audioActive = !radioActive && audio.hasActiveSession;
+        final prophetsActive = prophets.current != null &&
+            (prophets.isPlaying || prophets.isLoading);
+        final radioActive = !prophetsActive &&
+            radio.current != null &&
+            (radio.isPlaying || radio.isLoading);
+        final audioActive =
+            !prophetsActive && !radioActive && audio.hasActiveSession;
 
-        if (!radioActive && !audioActive) {
+        if (!prophetsActive && !radioActive && !audioActive) {
           return const SizedBox.shrink();
         }
 
-        final title = radioActive
-            ? radio.current!.name
-            : 'سورة ${qcf.getSurahNameArabic(audio.surah)}';
-        final subtitle = radioActive
-            ? (radio.isLoading
-                ? 'جاري الاتصال بالبث...'
-                : 'راديو القرآن الكريم · مباشر')
-            : audio.currentReciter.name;
-        final isPlaying = radioActive ? radio.isPlaying : audio.isPlaying;
+        final title = prophetsActive
+            ? prophets.current!.title
+            : radioActive
+                ? radio.current!.name
+                : 'سورة ${qcf.getSurahNameArabic(audio.surah)}';
+        final subtitle = prophetsActive
+            ? (prophets.isLoading
+                ? 'جاري تحميل الحلقة...'
+                : 'قصص الأنبياء · ${prophets.current!.speaker}')
+            : radioActive
+                ? (radio.isLoading
+                    ? 'جاري الاتصال بالبث...'
+                    : 'راديو القرآن الكريم · مباشر')
+                : audio.currentReciter.name;
+        final isPlaying = prophetsActive
+            ? prophets.isPlaying
+            : (radioActive ? radio.isPlaying : audio.isPlaying);
 
         return SafeArea(
           top: false,
@@ -48,9 +62,11 @@ class AthrMiniPlayerBar extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute<void>(
-                      builder: (_) => radioActive
-                          ? const QuranRadioPage()
-                          : const QuranAudioPage(),
+                      builder: (_) => prophetsActive
+                          ? const ProphetsStoriesPage()
+                          : radioActive
+                              ? const QuranRadioPage()
+                              : const QuranAudioPage(),
                     ),
                   );
                 },
@@ -88,9 +104,11 @@ class AthrMiniPlayerBar extends StatelessWidget {
                           borderRadius: BorderRadius.circular(11),
                         ),
                         child: Icon(
-                          radioActive
-                              ? Icons.radio_rounded
-                              : Icons.graphic_eq_rounded,
+                          prophetsActive
+                              ? Icons.podcasts_rounded
+                              : radioActive
+                                  ? Icons.radio_rounded
+                                  : Icons.graphic_eq_rounded,
                           color: AthrPalette.goldLight,
                           size: 20,
                         ),
@@ -143,7 +161,9 @@ class AthrMiniPlayerBar extends StatelessWidget {
                       IconButton(
                         visualDensity: VisualDensity.compact,
                         onPressed: () {
-                          if (radioActive) {
+                          if (prophetsActive) {
+                            prophets.togglePlay();
+                          } else if (radioActive) {
                             radio.toggle();
                           } else {
                             audio.togglePlayPause();
@@ -160,7 +180,9 @@ class AthrMiniPlayerBar extends StatelessWidget {
                       IconButton(
                         visualDensity: VisualDensity.compact,
                         onPressed: () {
-                          if (radioActive) {
+                          if (prophetsActive) {
+                            prophets.stop();
+                          } else if (radioActive) {
                             radio.stop();
                           } else {
                             audio.stopPlayback();

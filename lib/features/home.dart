@@ -23,6 +23,7 @@ import 'mushaf_reader.dart';
 import 'notifications.dart';
 import 'prayer.dart';
 import 'prayer_tracking.dart';
+import 'prophets_stories.dart';
 import 'quran_index.dart';
 import 'quran_radio.dart';
 import 'settings.dart';
@@ -1033,7 +1034,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ],
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
+          Tooltip(
+            message: 'قصص الأنبياء صوت',
+            child: Material(
+              color: AthrPalette.petroleum.withValues(alpha: 0.12),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => _open(const ProphetsStoriesPage()),
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Icon(
+                    Icons.podcasts_rounded,
+                    color: isDark
+                        ? AthrPalette.goldLight
+                        : AthrPalette.petroleum,
+                    size: 16,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
           Tooltip(
             message: 'راديو القرآن الكريم',
             child: Material(
@@ -1043,19 +1066,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 customBorder: const CircleBorder(),
                 onTap: () => _open(const QuranRadioPage()),
                 child: Padding(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(6),
                   child: Icon(
                     Icons.radio_rounded,
                     color: isDark
                         ? AthrPalette.goldLight
                         : AthrPalette.petroleum,
-                    size: 18,
+                    size: 16,
                   ),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           Material(
             color: AthrPalette.petroleum,
             borderRadius: BorderRadius.circular(AthrRadius.pill),
@@ -1063,16 +1086,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               borderRadius: BorderRadius.circular(AthrRadius.pill),
               onTap: () => _open(const MushafReader(resume: true)),
               child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.auto_stories_rounded,
                       color: AthrPalette.goldLight,
-                      size: 16,
+                      size: 15,
                     ),
-                    SizedBox(width: 5),
+                    SizedBox(width: 4),
                     Text(
                       'وردك اليوم',
                       style: TextStyle(

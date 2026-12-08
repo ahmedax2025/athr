@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../core/services/platform_bridge.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
 
@@ -28,10 +31,18 @@ class QiblaMath {
     return r * c;
   }
 
+  /// Shortest signed angular difference from [heading] to [target] in [-180, 180].
+  static double shortestDelta(double heading, double target) {
+    var diff = (target - heading) % 360.0;
+    if (diff > 180) diff -= 360;
+    if (diff < -180) diff += 360;
+    return diff;
+  }
+
   static double _rad(double deg) => deg * math.pi / 180.0;
 }
 
-class QiblaCompassPage extends StatelessWidget {
+class QiblaCompassPage extends StatefulWidget {
   const QiblaCompassPage({
     super.key,
     required this.latitude,
@@ -44,10 +55,54 @@ class QiblaCompassPage extends StatelessWidget {
   final String locationLabel;
 
   @override
+  State<QiblaCompassPage> createState() => _QiblaCompassPageState();
+}
+
+class _QiblaCompassPageState extends State<QiblaCompassPage> {
+  StreamSubscription<double>? _sub;
+  double? _heading;
+  bool _wasAligned = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = PlatformBridge.compassHeadingStream().listen(
+      (deg) {
+        if (!mounted) return;
+        final smoothed = _heading == null
+            ? deg
+            : (_heading! + QiblaMath.shortestDelta(_heading!, deg) * 0.25 + 360) %
+                360;
+        final bearing = QiblaMath.bearingDegrees(
+          widget.latitude,
+          widget.longitude,
+        );
+        final aligned = QiblaMath.shortestDelta(smoothed, bearing).abs() <= 3.5;
+        if (aligned && !_wasAligned) {
+          HapticFeedback.mediumImpact();
+        }
+        _wasAligned = aligned;
+        setState(() => _heading = smoothed);
+      },
+      onError: (_) {},
+    );
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final bearing = QiblaMath.bearingDegrees(latitude, longitude);
-    final distance = QiblaMath.distanceKm(latitude, longitude);
+    final bearing = QiblaMath.bearingDegrees(widget.latitude, widget.longitude);
+    final distance = QiblaMath.distanceKm(widget.latitude, widget.longitude);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hasSensor = _heading != null;
+    final relativeAngle =
+        hasSensor ? QiblaMath.shortestDelta(_heading!, bearing) : bearing;
+    final aligned = hasSensor && relativeAngle.abs() <= 3.5;
 
     return Scaffold(
       appBar: AppBar(title: const Text('اتجاه القبلة')),
@@ -70,7 +125,7 @@ class QiblaCompassPage extends StatelessWidget {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          locationLabel,
+                          widget.locationLabel,
                           style: Theme.of(context)
                               .textTheme
                               .titleMedium
@@ -79,26 +134,89 @@ class QiblaCompassPage extends StatelessWidget {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 240),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: aligned
+                          ? AthrPalette.success.withValues(alpha: 0.18)
+                          : (isDark
+                              ? AthrPalette.elevatedDark
+                              : AthrPalette.sandCard),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: aligned
+                            ? AthrPalette.success
+                            : AthrPalette.gold.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Text(
+                      aligned
+                          ? 'أنت متجه نحو الكعبة المشرفة الآن ✓'
+                          : hasSensor
+                              ? (relativeAngle > 0
+                                  ? 'أدِر الهاتف قليلًا لليمين (${relativeAngle.abs().round()}°)'
+                                  : 'أدِر الهاتف قليلًا لليسار (${relativeAngle.abs().round()}°)')
+                              : 'وضع البوصلة الفلكية · حرّك الهاتف على شكل ∞ للمعايرة',
+                      style: TextStyle(
+                        color: aligned
+                            ? AthrPalette.success
+                            : (isDark
+                                ? AthrPalette.goldLight
+                                : AthrPalette.petroleum),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 22),
                   SizedBox(
-                    width: 260,
-                    height: 260,
-                    child: CustomPaint(
-                      painter: _QiblaDialPainter(
-                        bearingDegrees: bearing,
-                        isDark: isDark,
-                      ),
-                      child: Center(
-                        child: Container(
-                          width: 64,
-                          height: 64,
+                    width: 264,
+                    height: 264,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Transform.rotate(
+                          angle: hasSensor
+                              ? (-_heading! * math.pi / 180.0)
+                              : 0.0,
+                          child: CustomPaint(
+                            size: const Size(264, 264),
+                            painter: _QiblaDialPainter(
+                              bearingDegrees: bearing,
+                              isDark: isDark,
+                              aligned: aligned,
+                            ),
+                          ),
+                        ),
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          width: 68,
+                          height: 68,
                           decoration: BoxDecoration(
-                            color: AthrPalette.petroleumDeep,
+                            color: aligned
+                                ? AthrPalette.success
+                                : AthrPalette.petroleumDeep,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: AthrPalette.gold,
-                              width: 1.5,
+                              color: aligned
+                                  ? AthrPalette.goldLight
+                                  : AthrPalette.gold,
+                              width: aligned ? 2.4 : 1.5,
                             ),
+                            boxShadow: aligned
+                                ? [
+                                    BoxShadow(
+                                      color: AthrPalette.gold
+                                          .withValues(alpha: 0.45),
+                                      blurRadius: 18,
+                                    ),
+                                  ]
+                                : null,
                           ),
                           child: const Icon(
                             Icons.mosque_outlined,
@@ -106,7 +224,7 @@ class QiblaCompassPage extends StatelessWidget {
                             size: 28,
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 22),
@@ -126,7 +244,7 @@ class QiblaCompassPage extends StatelessWidget {
                               : AthrPalette.inkMutedLight,
                         ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -136,7 +254,9 @@ class QiblaCompassPage extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Text(
-                      'وجّه أعلى الهاتف نحو الشمال الجغرافي، وسيشير السهم الذهبي مباشرةً إلى اتجاه الكعبة المشرفة.',
+                      hasSensor
+                          ? 'البوصلة الحية مفعّلة بحساس الهاتف — أبقِ الهاتف أفقيًا بعيدًا عن المغناطيس.'
+                          : 'وجّه أعلى الهاتف نحو الشمال الجغرافي، وسيشير السهم الذهبي مباشرةً إلى اتجاه الكعبة المشرفة.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
@@ -155,10 +275,12 @@ class _QiblaDialPainter extends CustomPainter {
   const _QiblaDialPainter({
     required this.bearingDegrees,
     required this.isDark,
+    required this.aligned,
   });
 
   final double bearingDegrees;
   final bool isDark;
+  final bool aligned;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -167,8 +289,10 @@ class _QiblaDialPainter extends CustomPainter {
 
     final outerRing = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = AthrPalette.gold.withValues(alpha: 0.65);
+      ..strokeWidth = aligned ? 2.8 : 2.0
+      ..color = aligned
+          ? AthrPalette.success
+          : AthrPalette.gold.withValues(alpha: 0.72);
     canvas.drawCircle(center, radius, outerRing);
 
     final innerRing = Paint()
@@ -177,7 +301,6 @@ class _QiblaDialPainter extends CustomPainter {
       ..color = AthrPalette.gold.withValues(alpha: 0.25);
     canvas.drawCircle(center, radius - 16, innerRing);
 
-    // Tick marks every 15 degrees
     for (var deg = 0; deg < 360; deg += 15) {
       final rad = (deg - 90) * math.pi / 180.0;
       final major = deg % 90 == 0;
@@ -194,31 +317,36 @@ class _QiblaDialPainter extends CustomPainter {
         p2,
         Paint()
           ..strokeWidth = major ? 2.2 : 1.0
-          ..color = major
-              ? AthrPalette.gold
-              : (isDark
-                  ? AthrPalette.inkMutedDark.withValues(alpha: 0.4)
-                  : AthrPalette.inkMutedLight.withValues(alpha: 0.4)),
+          ..color = deg == 0
+              ? AthrPalette.danger
+              : major
+                  ? AthrPalette.gold
+                  : (isDark
+                      ? AthrPalette.inkMutedDark.withValues(alpha: 0.4)
+                      : AthrPalette.inkMutedLight.withValues(alpha: 0.4)),
       );
     }
 
-    // Qibla direction arrow
     final qiblaRad = (bearingDegrees - 90) * math.pi / 180.0;
     final tip = Offset(
       center.dx + (radius - 20) * math.cos(qiblaRad),
       center.dy + (radius - 20) * math.sin(qiblaRad),
     );
     final arrowPaint = Paint()
-      ..color = AthrPalette.gold
-      ..strokeWidth = 3.2
+      ..color = aligned ? AthrPalette.success : AthrPalette.gold
+      ..strokeWidth = 3.5
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(center, tip, arrowPaint);
-
-    // Arrowhead dot at Kaaba bearing
-    canvas.drawCircle(tip, 6, Paint()..color = AthrPalette.gold);
+    canvas.drawCircle(
+      tip,
+      6.5,
+      Paint()..color = aligned ? AthrPalette.success : AthrPalette.gold,
+    );
   }
 
   @override
   bool shouldRepaint(covariant _QiblaDialPainter old) =>
-      old.bearingDegrees != bearingDegrees || old.isDark != isDark;
+      old.bearingDegrees != bearingDegrees ||
+      old.isDark != isDark ||
+      old.aligned != aligned;
 }

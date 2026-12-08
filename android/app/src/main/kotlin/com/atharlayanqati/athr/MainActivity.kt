@@ -5,6 +5,10 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.Address
 import android.location.Geocoder
 import android.media.AudioManager
@@ -23,18 +27,79 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.Locale
 
 class MainActivity : AudioServiceActivity() {
     private val channelName = "com.atharlayanqati.athr/platform"
+    private val compassChannelName = "com.atharlayanqati.athr/compass"
     private var pendingPermResult: MethodChannel.Result? = null
     private val notifReqCode = 4021
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AthrNotificationHelper.ensureChannels(this)
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, compassChannelName)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                private var sensorManager: SensorManager? = null
+                private var listener: SensorEventListener? = null
+
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    val sm = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
+                    sensorManager = sm
+                    val rotSensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+                    val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                    val mag = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+                    val rMat = FloatArray(9)
+                    val orient = FloatArray(3)
+                    var gravity: FloatArray? = null
+                    var geomagnetic: FloatArray? = null
+
+                    val l = object : SensorEventListener {
+                        override fun onSensorChanged(event: SensorEvent) {
+                            var deg: Double? = null
+                            if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
+                                SensorManager.getRotationMatrixFromVector(rMat, event.values)
+                                SensorManager.getOrientation(rMat, orient)
+                                deg = (Math.toDegrees(orient[0].toDouble()) + 360.0) % 360.0
+                            } else {
+                                if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+                                    gravity = event.values.clone()
+                                } else if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
+                                    geomagnetic = event.values.clone()
+                                }
+                                val g = gravity
+                                val m = geomagnetic
+                                if (g != null && m != null && SensorManager.getRotationMatrix(rMat, null, g, m)) {
+                                    SensorManager.getOrientation(rMat, orient)
+                                    deg = (Math.toDegrees(orient[0].toDouble()) + 360.0) % 360.0
+                                }
+                            }
+                            if (deg != null && !deg.isNaN()) {
+                                events?.success(deg)
+                            }
+                        }
+
+                        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+                    }
+                    listener = l
+                    if (rotSensor != null) {
+                        sm.registerListener(l, rotSensor, SensorManager.SENSOR_DELAY_UI)
+                    } else if (accel != null && mag != null) {
+                        sm.registerListener(l, accel, SensorManager.SENSOR_DELAY_UI)
+                        sm.registerListener(l, mag, SensorManager.SENSOR_DELAY_UI)
+                    }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    listener?.let { sensorManager?.unregisterListener(it) }
+                    listener = null
+                    sensorManager = null
+                }
+            })
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->

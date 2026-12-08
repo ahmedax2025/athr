@@ -83,6 +83,14 @@ class ScheduledAlarmSpec {
 class PlatformBridge {
   PlatformBridge._();
   static const _channel = MethodChannel('com.atharlayanqati.athr/platform');
+  static const _compassChannel = EventChannel('com.atharlayanqati.athr/compass');
+
+  static Stream<double> compassHeadingStream() {
+    if (!isAndroid) return const Stream<double>.empty();
+    return _compassChannel
+        .receiveBroadcastStream()
+        .map((e) => (e as num).toDouble());
+  }
 
   static bool get isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;

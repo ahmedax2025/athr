@@ -3,6 +3,7 @@ import 'package:athr_la_yanqati/core/theme/athr_theme.dart';
 import 'package:athr_la_yanqati/core/utils/hijri_occasions.dart';
 import 'package:athr_la_yanqati/core/widgets/athr_share_card.dart';
 import 'package:athr_la_yanqati/features/hifz_mode.dart';
+import 'package:athr_la_yanqati/features/prophets_stories.dart';
 import 'package:athr_la_yanqati/features/qibla_compass.dart';
 import 'package:athr_la_yanqati/features/quran.dart';
 import 'package:flutter/material.dart';
@@ -108,6 +109,30 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.text('شهادة إتمام ختمة القرآن الكريم'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('QiblaMath.shortestDelta wraps angles across 0/360 cleanly', () {
+    expect(QiblaMath.shortestDelta(350, 10), closeTo(20, 0.01));
+    expect(QiblaMath.shortestDelta(10, 350), closeTo(-20, 0.01));
+    expect(QiblaMath.shortestDelta(136, 136), closeTo(0, 0.01));
+  });
+
+  testWidgets('ProphetsStoriesPage renders 30 episodes cleanly without overflow',
+      (tester) async {
+    expect(prophetStoryCatalog.length, 30);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AthrTheme.light(),
+        home: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: ProphetsStoriesPage(),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('قصص الأنبياء صوت'), findsOneWidget);
+    expect(find.text('المقدمة وبداية الخلق'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
