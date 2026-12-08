@@ -279,6 +279,31 @@ class AppSettingsPage extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(height: 18),
+              Center(
+                child: Column(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 1,
+                      color: AthrPalette.gold.withValues(alpha: 0.45),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Powered BY AHMED Abd-Elwakeel',
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        letterSpacing: 1.1,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? AthrPalette.goldLight.withValues(alpha: 0.85)
+                            : AthrPalette.petroleum.withValues(alpha: 0.78),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

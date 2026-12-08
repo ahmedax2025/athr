@@ -4,10 +4,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qcf_quran/qcf_quran.dart' as qcf;
+import '../core/services/ayah_pronunciation_service.dart';
 import '../core/services/platform_bridge.dart';
 import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
+import '../core/widgets/athr_share_card.dart';
 import 'ayah_tafsir_sheet.dart';
 import 'daily_wird.dart';
 import 'quran.dart';
@@ -698,15 +700,15 @@ class _MushafReaderState extends State<MushafReader> {
                 ),
               ),
 
-              // Auto-hiding Floating Zoom Control Pill
+              // Auto-hiding Floating Zoom Control Pill (only shown when zoomed so it never crowds reading or audio bar)
               Positioned(
-                bottom: _fullscreen ? 18 : 66,
+                bottom: _fullscreen ? 22 : 128,
                 left: 0,
                 right: 0,
                 child: Center(
                   child: MushafZoomFloatingBar(
                     zoomController: _zoomCtrl,
-                    visible: _zoomBarVisible || _isZoomed,
+                    visible: _isZoomed && _zoomBarVisible,
                     fullscreen: _fullscreen,
                     onInteraction: _scheduleZoomBarHide,
                     onToggleFullscreen: () {
@@ -766,6 +768,8 @@ class _MushafReaderState extends State<MushafReader> {
                                   ),
                                   Text(
                                     'الجزء ${juz > 0 ? juz : 1} · صفحة $_page',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: AthrPalette.inkDark
                                           .withValues(alpha: 0.78),
@@ -777,11 +781,17 @@ class _MushafReaderState extends State<MushafReader> {
                             ),
                           ),
                           IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 36,
+                            ),
                             tooltip: 'تفسير وآيات الصفحة ومشاركتها',
                             color: AthrPalette.goldLight,
                             icon: const Icon(
                               Icons.auto_stories_outlined,
-                              size: 20,
+                              size: 19,
                             ),
                             onPressed: () => showPageTafsirSheet(
                               context,
@@ -789,9 +799,15 @@ class _MushafReaderState extends State<MushafReader> {
                             ),
                           ),
                           IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 36,
+                            ),
                             tooltip: 'الاستماع لهذه السورة',
                             color: AthrPalette.inkDark,
-                            icon: const Icon(Icons.headphones_rounded, size: 20),
+                            icon: const Icon(Icons.headphones_rounded, size: 19),
                             onPressed: () => Navigator.push(
                               context,
                               MaterialPageRoute<void>(
@@ -801,12 +817,24 @@ class _MushafReaderState extends State<MushafReader> {
                             ),
                           ),
                           IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 36,
+                            ),
                             tooltip: 'تبديل إلى النص المتصل',
                             color: AthrPalette.inkDark,
-                            icon: const Icon(Icons.text_fields_rounded, size: 20),
+                            icon: const Icon(Icons.text_fields_rounded, size: 19),
                             onPressed: () => settings.setMushafMode('text'),
                           ),
                           IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 36,
+                            ),
                             tooltip: bookmarked ? 'إزالة العلامة' : 'حفظ علامة',
                             color: bookmarked
                                 ? AthrPalette.goldLight
@@ -815,7 +843,7 @@ class _MushafReaderState extends State<MushafReader> {
                               bookmarked
                                   ? Icons.bookmark_rounded
                                   : Icons.bookmark_border_rounded,
-                              size: 21,
+                              size: 20,
                             ),
                             onPressed: () {
                               settings.toggleBookmark(
@@ -828,9 +856,15 @@ class _MushafReaderState extends State<MushafReader> {
                             },
                           ),
                           IconButton(
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 34,
+                              minHeight: 36,
+                            ),
                             tooltip: 'إعدادات العرض والسطوع',
                             color: AthrPalette.inkDark,
-                            icon: const Icon(Icons.tune_rounded, size: 20),
+                            icon: const Icon(Icons.tune_rounded, size: 19),
                             onPressed: () => _showDisplaySheet(context),
                           ),
                         ],
@@ -947,72 +981,148 @@ class _MushafReaderState extends State<MushafReader> {
     final surahName = qcf.getSurahNameArabic(surah);
     await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'سورة $surahName · الآية $verse (صفحة $page)',
-                style: const TextStyle(
-                  fontFamily: 'Amiri',
-                  fontSize: 21,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                verseText,
-                style: const TextStyle(
-                  fontFamily: 'Amiri',
-                  fontSize: 21,
-                  height: 1.75,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+      isScrollControlled: true,
+      builder: (ctx) => AnimatedBuilder(
+        animation: AyahPronunciationPlayer.instance,
+        builder: (ctx, _) {
+          final player = AyahPronunciationPlayer.instance;
+          final key = '${surah}_$verse';
+          final isThisPlaying = player.activeKey == key && player.isPlaying;
+          final isThisLoading = player.activeKey == key && player.isLoading;
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Text(
+                    'سورة $surahName · الآية $verse (صفحة $page)',
+                    style: const TextStyle(
+                      fontFamily: 'Amiri',
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    verseText,
+                    style: const TextStyle(
+                      fontFamily: 'Amiri',
+                      fontSize: 21,
+                      height: 1.75,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: ayahReciters
+                        .map(
+                          (r) => ChoiceChip(
+                            label: Text(r.name),
+                            selected: player.reciterId == r.id,
+                            onSelected: (_) => player.selectReciter(r.id),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  if (player.error != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      player.error!,
+                      style: const TextStyle(
+                        color: AthrPalette.danger,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        ClipboardData(
-                          text: '$verseText\n[سورة $surahName: $verse]',
-                        ),
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (context.mounted) {
-                        showAthrSnack(context, 'تم نسخ الآية الكريمة');
-                      }
-                    },
-                    icon: const Icon(Icons.copy_rounded, size: 18),
-                    label: const Text('نسخ الآية'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AthrPalette.petroleum,
+                      foregroundColor: AthrPalette.goldLight,
+                    ),
+                    onPressed: isThisLoading
+                        ? null
+                        : () => player.playVerse(surah, verse),
+                    icon: isThisLoading
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AthrPalette.goldLight,
+                            ),
+                          )
+                        : Icon(
+                            isThisPlaying
+                                ? Icons.pause_circle_filled_rounded
+                                : Icons.volume_up_rounded,
+                            size: 20,
+                          ),
+                    label: Text(
+                      isThisPlaying
+                          ? 'إيقاف نطق الآية'
+                          : 'استمع لنطق الآية (${player.currentReciter.name})',
+                    ),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      await settings.addBookmark(
-                        MushafBookmark(
-                          page: page,
-                          surah: surah,
-                          verse: verse,
-                          label: 'سورة $surahName · الآية $verse',
-                          createdAt: DateTime.now(),
-                        ),
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (context.mounted) {
-                        showAthrSnack(context, 'تم حفظ العلامة المرجعية');
-                      }
-                    },
-                    icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                    label: const Text('حفظ علامة'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final shared = await PlatformBridge.shareText(
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          showAthrShareCardSheet(
+                            context,
+                            heading: 'سورة $surahName',
+                            body: verseText,
+                            reference: 'سورة $surahName · الآية $verse',
+                          );
+                        },
+                        icon: const Icon(Icons.image_outlined, size: 18),
+                        label: const Text('بطاقة مشاركة'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            ClipboardData(
+                              text: '$verseText\n[سورة $surahName: $verse]',
+                            ),
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (context.mounted) {
+                            showAthrSnack(context, 'تم نسخ الآية الكريمة');
+                          }
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 18),
+                        label: const Text('نسخ الآية'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await settings.addBookmark(
+                            MushafBookmark(
+                              page: page,
+                              surah: surah,
+                              verse: verse,
+                              label: 'سورة $surahName · الآية $verse',
+                              createdAt: DateTime.now(),
+                            ),
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (context.mounted) {
+                            showAthrSnack(context, 'تم حفظ العلامة المرجعية');
+                          }
+                        },
+                        icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                        label: const Text('حفظ علامة'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final shared = await PlatformBridge.shareText(
                         '$verseText\n— سورة $surahName، الآية $verse',
                       );
                       if (!shared) {
@@ -1032,6 +1142,8 @@ class _MushafReaderState extends State<MushafReader> {
             ],
           ),
         ),
+      );
+        },
       ),
     );
   }

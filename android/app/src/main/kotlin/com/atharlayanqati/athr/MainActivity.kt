@@ -36,7 +36,9 @@ class MainActivity : AudioServiceActivity() {
     private val channelName = "com.atharlayanqati.athr/platform"
     private val compassChannelName = "com.atharlayanqati.athr/compass"
     private var pendingPermResult: MethodChannel.Result? = null
+    private var pendingBatteryResult: MethodChannel.Result? = null
     private val notifReqCode = 4021
+    private val batteryReqCode = 4022
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -123,16 +125,24 @@ class MainActivity : AudioServiceActivity() {
                         result.success(null)
                     }
                     "openBatteryOptimizationSettings" -> {
-                        val pkgUri = android.net.Uri.parse("package:$packageName")
-                        val reqIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                            data = pkgUri
+                        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                        if (pm.isIgnoringBatteryOptimizations(packageName)) {
+                            result.success(true)
+                        } else {
+                            val pkgUri = Uri.parse("package:$packageName")
+                            val reqIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = pkgUri
+                            }
+                            try {
+                                pendingBatteryResult = result
+                                @Suppress("DEPRECATION")
+                                startActivityForResult(reqIntent, batteryReqCode)
+                            } catch (_: Exception) {
+                                pendingBatteryResult = null
+                                startActivitySafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                result.success(pm.isIgnoringBatteryOptimizations(packageName))
+                            }
                         }
-                        try {
-                            startActivity(reqIntent)
-                        } catch (_: Exception) {
-                            startActivitySafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                        }
-                        result.success(null)
                     }
                     "scheduleAlarms" -> {
                         @Suppress("UNCHECKED_CAST")
@@ -372,6 +382,17 @@ class MainActivity : AudioServiceActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == batteryReqCode) {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            pendingBatteryResult?.success(pm.isIgnoringBatteryOptimizations(packageName))
+            pendingBatteryResult = null
+        }
     }
 
     override fun onRequestPermissionsResult(

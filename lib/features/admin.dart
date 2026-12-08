@@ -5,6 +5,7 @@ import '../core/services/cloud_sync_service.dart';
 import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
+import 'admin_audio_library.dart';
 import 'admin_more_views.dart';
 import 'admin_sections.dart';
 import 'charity.dart';
@@ -218,6 +219,17 @@ class _AdminPageState extends State<AdminPage>
                 settings.setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark);
               },
             ),
+            if (_verifiedAdmin)
+              IconButton(
+                tooltip: 'إدارة القصص والتواشيح',
+                icon: const Icon(Icons.podcasts_rounded),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => AdminAudioLibraryPage(onAudit: _audit),
+                  ),
+                ),
+              ),
             if (_verifiedAdmin)
               IconButton(
                 tooltip: 'تحديث الإحصائيات',

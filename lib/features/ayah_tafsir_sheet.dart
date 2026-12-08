@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:qcf_quran/qcf_quran.dart' as qcf;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/services/ayah_pronunciation_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
 import '../core/widgets/athr_share_card.dart';
@@ -192,6 +193,28 @@ class _PageTafsirSheetState extends State<_PageTafsirSheet> {
                                     ),
                                   ),
                                   const Spacer(),
+                                  AnimatedBuilder(
+                                    animation: AyahPronunciationPlayer.instance,
+                                    builder: (_, _) {
+                                      final p = AyahPronunciationPlayer.instance;
+                                      final playingThis =
+                                          p.activeKey == key && p.isPlaying;
+                                      return IconButton(
+                                        tooltip: 'استمع لنطق الآية',
+                                        icon: Icon(
+                                          playingThis
+                                              ? Icons.pause_circle_filled_rounded
+                                              : Icons.volume_up_rounded,
+                                          size: 20,
+                                          color: playingThis
+                                              ? AthrPalette.gold
+                                              : null,
+                                        ),
+                                        onPressed: () =>
+                                            p.playVerse(surahNum, ayahNum),
+                                      );
+                                    },
+                                  ),
                                   IconButton(
                                     tooltip: 'نسخ الآية',
                                     icon: const Icon(

@@ -1,12 +1,17 @@
 package com.atharlayanqati.athr
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 
 class AthrPrayerWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -21,6 +26,8 @@ class AthrPrayerWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val PREFS_NAME = "athr_widget_prefs"
+        private const val LOCKSCREEN_CHANNEL_ID = "athr_lockscreen_prayer"
+        private const val LOCKSCREEN_NOTIF_ID = 44201
 
         fun saveAndRefresh(
             context: Context,
@@ -43,6 +50,57 @@ class AthrPrayerWidgetProvider : AppWidgetProvider() {
             )
             for (id in ids) {
                 updateWidget(context, manager, id)
+            }
+
+            updateLockScreenBanner(context, nextName, nextTime, city, hijriDate)
+        }
+
+        private fun updateLockScreenBanner(
+            context: Context,
+            nextName: String,
+            nextTime: String,
+            city: String,
+            hijriDate: String
+        ) {
+            try {
+                if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val ch = NotificationChannel(
+                        LOCKSCREEN_CHANNEL_ID,
+                        "مواقيت الصلاة على شاشة القفل",
+                        NotificationManager.IMPORTANCE_LOW
+                    ).apply {
+                        setShowBadge(false)
+                        setSound(null, null)
+                        enableVibration(false)
+                        lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+                    }
+                    nm.createNotificationChannel(ch)
+                }
+
+                val launchIntent = Intent(context, MainActivity::class.java)
+                val pi = PendingIntent.getActivity(
+                    context,
+                    44201,
+                    launchIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+
+                val notif = NotificationCompat.Builder(context, LOCKSCREEN_CHANNEL_ID)
+                    .setSmallIcon(R.mipmap.ic_launcher)
+                    .setContentTitle("الصلاة القادمة: $nextName · $nextTime")
+                    .setContentText("$city  ·  $hijriDate")
+                    .setOngoing(true)
+                    .setSilent(true)
+                    .setOnlyAlertOnce(true)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setContentIntent(pi)
+                    .build()
+
+                nm.notify(LOCKSCREEN_NOTIF_ID, notif)
+            } catch (_: Exception) {
             }
         }
 

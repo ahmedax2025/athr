@@ -1,3 +1,4 @@
+import 'package:athr_la_yanqati/core/services/ayah_pronunciation_service.dart';
 import 'package:athr_la_yanqati/core/services/sleep_timer_service.dart';
 import 'package:athr_la_yanqati/core/theme/athr_theme.dart';
 import 'package:athr_la_yanqati/core/utils/hijri_occasions.dart';
@@ -118,9 +119,16 @@ void main() {
     expect(QiblaMath.shortestDelta(136, 136), closeTo(0, 0.01));
   });
 
-  testWidgets('ProphetsStoriesPage renders 30 episodes cleanly without overflow',
+  testWidgets('ProphetsStoriesPage renders all 4 audio categories cleanly',
       (tester) async {
     expect(prophetStoryCatalog.length, 30);
+    expect(seerahCatalog.length, 15);
+    expect(sahabaCatalog.length, 13);
+    expect(tawasheehCatalog.length, 7);
+    expect(
+      AyahPronunciationPlayer.verseAudioUrl(2, 255, 'Husary_128kbps'),
+      'https://everyayah.com/data/Husary_128kbps/002255.mp3',
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: AthrTheme.light(),
@@ -131,7 +139,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('قصص الأنبياء صوت'), findsOneWidget);
+    expect(find.text('المكتبة الصوتية والقصص'), findsOneWidget);
     expect(find.text('المقدمة وبداية الخلق'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

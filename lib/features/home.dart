@@ -1034,51 +1034,79 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ],
             ),
           ),
-          const SizedBox(width: 4),
-          Tooltip(
-            message: 'قصص الأنبياء صوت',
-            child: Material(
-              color: AthrPalette.petroleum.withValues(alpha: 0.12),
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: () => _open(const ProphetsStoriesPage()),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    Icons.podcasts_rounded,
-                    color: isDark
-                        ? AthrPalette.goldLight
-                        : AthrPalette.petroleum,
-                    size: 16,
-                  ),
-                ),
+          const SizedBox(width: 3),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+            decoration: BoxDecoration(
+              color: AthrPalette.petroleum.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(AthrRadius.pill),
+              border: Border.all(
+                color: AthrPalette.gold.withValues(alpha: 0.35),
+                width: 0.7,
               ),
             ),
-          ),
-          const SizedBox(width: 4),
-          Tooltip(
-            message: 'راديو القرآن الكريم',
-            child: Material(
-              color: AthrPalette.petroleum.withValues(alpha: 0.12),
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: () => _open(const QuranRadioPage()),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    Icons.radio_rounded,
-                    color: isDark
-                        ? AthrPalette.goldLight
-                        : AthrPalette.petroleum,
-                    size: 16,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Tooltip(
+                  message: 'قصص الأنبياء والسيرة والصحابة',
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => _open(
+                      const ProphetsStoriesPage(initialCategory: 'prophets'),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.podcasts_rounded,
+                        color: isDark
+                            ? AthrPalette.goldLight
+                            : AthrPalette.petroleum,
+                        size: 14,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                Tooltip(
+                  message: 'التواشيح والابتهالات',
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => _open(
+                      const ProphetsStoriesPage(initialCategory: 'tawasheeh'),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.music_note_rounded,
+                        color: isDark
+                            ? AthrPalette.goldLight
+                            : AthrPalette.petroleum,
+                        size: 14,
+                      ),
+                    ),
+                  ),
+                ),
+                Tooltip(
+                  message: 'راديو القرآن الكريم',
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => _open(const QuranRadioPage()),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.radio_rounded,
+                        color: isDark
+                            ? AthrPalette.goldLight
+                            : AthrPalette.petroleum,
+                        size: 14,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 3),
           Material(
             color: AthrPalette.petroleum,
             borderRadius: BorderRadius.circular(AthrRadius.pill),
@@ -1086,16 +1114,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               borderRadius: BorderRadius.circular(AthrRadius.pill),
               onTap: () => _open(const MushafReader(resume: true)),
               child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                padding: EdgeInsets.symmetric(horizontal: 7, vertical: 6),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.auto_stories_rounded,
                       color: AthrPalette.goldLight,
-                      size: 15,
+                      size: 13,
                     ),
-                    SizedBox(width: 4),
+                    SizedBox(width: 3),
                     Text(
                       'وردك اليوم',
                       style: TextStyle(
@@ -1130,37 +1158,37 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           Expanded(
             flex: 11,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: entries.isEmpty
                     ? const [Center(child: CircularProgressIndicator())]
                     : entries.map((e) {
                         final isNext = e.$1 == nextName;
-                        return Flexible(
+                        return Expanded(
                           child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 1.5,
-                            ),
+                            margin: const EdgeInsets.symmetric(vertical: 0.5),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: isNext
                                   ? AthrPalette.petroleum
                                   : Colors.transparent,
-                              borderRadius: BorderRadius.circular(9),
+                              borderRadius: BorderRadius.circular(8),
                               border: isNext && isDark
                                   ? Border.all(
                                       color: AthrPalette.gold
                                           .withValues(alpha: 0.45),
-                                      width: 0.8,
+                                      width: 0.7,
                                     )
                                   : null,
                             ),
                             child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Icon(
                                   _prayerMiniIcon(e.$1),
-                                  size: 12.5,
+                                  size: 11.5,
                                   color: isNext
                                       ? AthrPalette.goldLight
                                       : (isDark
@@ -1169,32 +1197,41 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 ),
                                 const SizedBox(width: 5),
                                 Expanded(
-                                  child: Text(
-                                    e.$1,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: isNext
-                                          ? FontWeight.bold
-                                          : FontWeight.w600,
-                                      color: isNext
-                                          ? AthrPalette.inkDark
-                                          : null,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: Text(
+                                      e.$1,
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        height: 1.05,
+                                        fontWeight: isNext
+                                            ? FontWeight.bold
+                                            : FontWeight.w600,
+                                        color: isNext
+                                            ? AthrPalette.inkDark
+                                            : null,
+                                      ),
                                     ),
                                   ),
                                 ),
-                                Text(
-                                  _formatClock(e.$2),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: isNext
-                                        ? AthrPalette.goldLight
-                                        : null,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
+                                const SizedBox(width: 4),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    _formatClock(e.$2),
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      height: 1.05,
+                                      fontWeight: FontWeight.bold,
+                                      color: isNext
+                                          ? AthrPalette.goldLight
+                                          : null,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ],
