@@ -115,6 +115,35 @@ class PlatformBridge {
     }
   }
 
+  static Future<String?> consumePendingPostAdhanPrayer() async {
+    if (!isAndroid) return null;
+    try {
+      final res = await _channel.invokeMethod<String>(
+        'consumePendingPostAdhanPrayer',
+      );
+      if (res == null || res.trim().isEmpty) return null;
+      return res.trim();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> hasDndPolicyAccess() async {
+    if (!isAndroid) return false;
+    try {
+      return (await _channel.invokeMethod<bool>('hasDndPolicyAccess')) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> openDndPolicySettings() async {
+    if (!isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('openDndPolicySettings');
+    } catch (_) {}
+  }
+
   static Future<bool> requestNotificationPermission() async {
     if (!isAndroid) return false;
     try {

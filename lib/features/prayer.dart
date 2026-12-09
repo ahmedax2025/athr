@@ -9,6 +9,7 @@ import '../core/theme/athr_theme.dart';
 import '../core/utils/hijri_date.dart';
 import '../core/utils/hijri_occasions.dart';
 import '../core/widgets/athr_components.dart';
+import 'islamic_tools.dart';
 import 'notifications.dart';
 import 'prayer_tracking.dart';
 import 'qibla_compass.dart';
@@ -1109,6 +1110,92 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
                     ),
             );
 
+            final DateTime? lastThirdStart = (t != null && tomorrow != null)
+                ? tomorrow.fajr.subtract(
+                    Duration(
+                      seconds: (tomorrow.fajr
+                                  .difference(t.maghrib)
+                                  .inSeconds /
+                              3)
+                          .round(),
+                    ),
+                  )
+                : null;
+            String formatAmPm(DateTime d) {
+              final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+              return '${h.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')} ${d.hour >= 12 ? 'م' : 'ص'}';
+            }
+            final nightAndDuaBar = Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SatinCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const NotificationsHubPage(),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.nights_stay_rounded,
+                            size: 16,
+                            color: AthrPalette.goldDark,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              lastThirdStart != null
+                                  ? 'الثلث الأخير: ${formatAmPm(lastThirdStart)}'
+                                  : 'الثلث الأخير من الليل',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SatinCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    onTap: () => showPostAdhanDuaSheet(context),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.volunteer_activism_outlined,
+                          size: 15,
+                          color: AthrPalette.goldDark,
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          'دعاء الأذان',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+
             if (compactScroll) {
               return SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
@@ -1120,6 +1207,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
                     listHeader,
                     const SizedBox(height: 4),
                     timetableCard,
+                    nightAndDuaBar,
                   ],
                 ),
               );
@@ -1135,6 +1223,7 @@ class _PrayerPageState extends State<PrayerPage> with WidgetsBindingObserver {
                   listHeader,
                   const SizedBox(height: 4),
                   Expanded(child: timetableCard),
+                  nightAndDuaBar,
                 ],
               ),
             );

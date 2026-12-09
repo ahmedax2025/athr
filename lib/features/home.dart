@@ -18,6 +18,7 @@ import 'charity.dart';
 import 'contact.dart';
 import 'custom_section_page.dart';
 import 'hisn.dart';
+import 'islamic_tools.dart';
 import 'khatma.dart';
 import 'memorial.dart';
 import 'mushaf_reader.dart';
@@ -182,6 +183,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       setState(() {
         _prayer = snap;
         _trackedToday = tracked;
+      });
+    }
+    final pendingAdhan = await PlatformBridge.consumePendingPostAdhanPrayer();
+    if (pendingAdhan != null && pendingAdhan.isNotEmpty && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          showPostAdhanDuaSheet(context, prayerTitle: pendingAdhan);
+        }
       });
     }
   }
@@ -1782,6 +1791,39 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ),
               ),
               _moreItem(ctx, 'حصن المسلم', Icons.auto_stories, const HisnPage()),
+              if (AppRemoteControls.instance.enablePersonalKhatmaPlan)
+                _moreItem(
+                  ctx,
+                  'خطة ختم القرآن الفردية (15/30/60 يوم)',
+                  Icons.event_note_rounded,
+                  const PersonalKhatmaPlanPage(),
+                ),
+              if (AppRemoteControls.instance.enableFridaySunnah)
+                _moreItem(
+                  ctx,
+                  'سنن يوم الجمعة المبارك',
+                  Icons.mosque_rounded,
+                  const FridaySunnahPage(),
+                ),
+              if (AppRemoteControls.instance.enableZakatCalculator)
+                _moreItem(
+                  ctx,
+                  'حاسبة الزكاة والصدقة',
+                  Icons.calculate_rounded,
+                  const ZakatCalculatorPage(),
+                ),
+              ListTile(
+                dense: true,
+                leading: const Icon(
+                  Icons.volunteer_activism_outlined,
+                  color: AthrPalette.petroleum,
+                ),
+                title: const Text('دعاء ما بعد الأذان'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  showPostAdhanDuaSheet(context);
+                },
+              ),
               _moreItem(
                 ctx,
                 'السبحة الإلكترونية',

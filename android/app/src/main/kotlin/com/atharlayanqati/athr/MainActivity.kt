@@ -2,6 +2,7 @@ package com.atharlayanqati.athr
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -121,6 +122,28 @@ class MainActivity : AudioServiceActivity() {
                                 data = Uri.parse("package:$packageName")
                             }
                             startActivitySafely(intent)
+                        }
+                        result.success(null)
+                    }
+                    "consumePendingPostAdhanPrayer" -> {
+                        val pending = intent?.getStringExtra("postAdhanPrayer")
+                        if (!pending.isNullOrBlank()) {
+                            intent?.removeExtra("postAdhanPrayer")
+                        }
+                        result.success(pending)
+                    }
+                    "hasDndPolicyAccess" -> {
+                        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            nm.isNotificationPolicyAccessGranted
+                        } else {
+                            true
+                        }
+                        result.success(granted)
+                    }
+                    "openDndPolicySettings" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            startActivitySafely(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                         }
                         result.success(null)
                     }

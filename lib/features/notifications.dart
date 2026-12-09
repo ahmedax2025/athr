@@ -149,27 +149,94 @@ class NotificationScheduler {
             );
           }
         }
+        if (settings.autoSilentMinutes > 0 && time.isAfter(now)) {
+          final silentStart = time.add(const Duration(minutes: 2));
+          final silentEnd =
+              silentStart.add(Duration(minutes: settings.autoSilentMinutes));
+          if (silentStart.isAfter(now)) {
+            specs.add(
+              ScheduledAlarmSpec(
+                id: idSeq++,
+                triggerAtMillis: silentStart.millisecondsSinceEpoch,
+                title: 'وضع الصامت وقت صلاة $name',
+                body: '',
+                channelId: 'athr_prayer_pre_alert',
+                playSound: false,
+                kind: 'dnd_enable',
+                prayerName: name,
+              ),
+            );
+            specs.add(
+              ScheduledAlarmSpec(
+                id: idSeq++,
+                triggerAtMillis: silentEnd.millisecondsSinceEpoch,
+                title: 'إعادة الصوت بعد صلاة $name',
+                body: '',
+                channelId: 'athr_prayer_pre_alert',
+                playSound: false,
+                kind: 'dnd_restore',
+                prayerName: name,
+              ),
+            );
+          }
+        }
       }
 
       if (settings.nightPrayerReminder) {
-        final t = DateTime(
-          date.year,
-          date.month,
-          date.day,
-          settings.nightPrayerTime.hour,
-          settings.nightPrayerTime.minute,
-        );
+        final DateTime t;
+        if (settings.nightPrayerAutoLastThird) {
+          final nightDuration = tomorrowPt.fajr.difference(pt.maghrib);
+          t = tomorrowPt.fajr.subtract(
+            Duration(seconds: (nightDuration.inSeconds / 3).round()),
+          );
+        } else {
+          t = DateTime(
+            date.year,
+            date.month,
+            date.day,
+            settings.nightPrayerTime.hour,
+            settings.nightPrayerTime.minute,
+          );
+        }
         if (t.isAfter(now)) {
           specs.add(
             ScheduledAlarmSpec(
               id: idSeq++,
               triggerAtMillis: t.millisecondsSinceEpoch,
-              title: 'قيام الليل والوتر',
-              body: 'ركعات في جوف الليل ودعاء لا يُرد',
+              title: 'الثلث الأخير من الليل · قيام الليل والوتر',
+              body: 'ينزل ربنا تبارك وتعالى إلى السماء الدنيا — ركعات ودعاء لا يُرد',
               channelId: 'athr_prayer_pre_alert',
-              playSound: false,
+              playSound: true,
+              kind: 'pre_prayer',
             ),
           );
+        }
+      }
+
+      if (settings.salawatReminderHours > 0 && dayOffset < 2) {
+        const adhkarMessages = [
+          'اللهم صلّ وسلّم وبارك على نبينا محمد ﷺ',
+          'سبحان الله وبحمده، سبحان الله العظيم',
+          'أستغفر الله العظيم الذي لا إله إلا هو الحي القيوم وأتوب إليه',
+          'لا حول ولا قوة إلا بالله العلي العظيم',
+          'اللهم صلّ على محمد وعلى آل محمد كما صليت على إبراهيم',
+        ];
+        var msgIdx = dayOffset * 4;
+        for (var h = 9; h <= 21; h += settings.salawatReminderHours) {
+          final t = DateTime(date.year, date.month, date.day, h, 0);
+          if (t.isAfter(now)) {
+            specs.add(
+              ScheduledAlarmSpec(
+                id: idSeq++,
+                triggerAtMillis: t.millisecondsSinceEpoch,
+                title: 'ذكر وصلاة على النبي ﷺ',
+                body: adhkarMessages[msgIdx % adhkarMessages.length],
+                channelId: 'athr_wird_hisn',
+                playSound: settings.salawatPlaySound,
+              ),
+            );
+            msgIdx++;
+          }
         }
       }
 
@@ -252,10 +319,10 @@ class NotificationScheduler {
             ScheduledAlarmSpec(
               id: idSeq++,
               triggerAtMillis: t.millisecondsSinceEpoch,
-              title: 'سورة الكهف والصلاة على النبي ﷺ',
-              body: 'نور ما بين الجمعتين — لا تنسَ قراءة سورة الكهف اليوم',
+              title: 'سنن يوم الجمعة وسورة الكهف ﷺ',
+              body: 'الغسل، التطيب، قراءة سورة الكهف، الإكثار من الصلاة على النبي ﷺ وساعة الاستجابة',
               channelId: 'athr_wird_hisn',
-              playSound: false,
+              playSound: true,
             ),
           );
         }
@@ -1247,6 +1314,118 @@ class _NotificationsHubPageState extends State<NotificationsHubPage>
                   await NotificationScheduler.rescheduleFromCurrentSettings();
                 },
               ),
+              if (settings.nightPrayerReminder)
+                SwitchListTile(
+                  dense: true,
+                  title: const Text('حساب الثلث الأخير من الليل تلقائيًا'),
+                  subtitle: const Text(
+                    'يُحسب تلقائيًا بين المغرب والفجر حسب مدينتك',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  value: settings.nightPrayerAutoLastThird,
+                  onChanged: (v) async {
+                    await settings.setNightPrayerAutoLastThird(v);
+                    await NotificationScheduler.rescheduleFromCurrentSettings();
+                  },
+                ),
+              const Divider(height: 12),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'تذكير الصلاة على النبي ﷺ والأذكار الدورية',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final h in const [0, 1, 2, 3])
+                          ChoiceChip(
+                            label: Text(h == 0 ? 'معطّل' : 'كل $h س'),
+                            selected: settings.salawatReminderHours == h,
+                            onSelected: (_) async {
+                              await settings.setSalawatReminderHours(h);
+                              await NotificationScheduler
+                                  .rescheduleFromCurrentSettings();
+                            },
+                          ),
+                      ],
+                    ),
+                    if (settings.salawatReminderHours > 0)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text('تشغيل صوت لطيف مع تذكير الأذكار'),
+                        value: settings.salawatPlaySound,
+                        onChanged: (v) async {
+                          await settings.setSalawatPlaySound(v);
+                          await NotificationScheduler
+                              .rescheduleFromCurrentSettings();
+                        },
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(height: 12),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'الوضع الصامت التلقائي وقت الصلاة (في المسجد)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'يكتم الرنين بعد الأذان بدقيقتين ويعيده تلقائيًا بعد انتهاء الصلاة.',
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodySmall
+                          ?.copyWith(fontSize: 11.5),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final m in const [0, 15, 20, 30])
+                          ChoiceChip(
+                            label: Text(m == 0 ? 'معطّل' : '$m دقيقة'),
+                            selected: settings.autoSilentMinutes == m,
+                            onSelected: (_) async {
+                              if (m > 0) {
+                                final ok =
+                                    await PlatformBridge.hasDndPolicyAccess();
+                                if (!ok && mounted) {
+                                  showAthrSnack(
+                                    context,
+                                    'يرجى السماح لتطبيق أثر بالتحكم في وضع عدم الإزعاج',
+                                  );
+                                  await PlatformBridge.openDndPolicySettings();
+                                }
+                              }
+                              await settings.setAutoSilentMinutes(m);
+                              await NotificationScheduler
+                                  .rescheduleFromCurrentSettings();
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 12),
               _timeReminderTile(
                 title: 'تذكير الورد القرآني اليومي',
                 enabled: settings.wirdReminderEnabled,

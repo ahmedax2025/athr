@@ -48,6 +48,29 @@ class PrayerJournal {
     }
     return total;
   }
+
+  int totalInLastDays(DateTime today, int days) {
+    var sum = 0;
+    final base = DateTime(today.year, today.month, today.day);
+    for (var i = 0; i < days; i++) {
+      sum += count(base.subtract(Duration(days: i)));
+    }
+    return sum;
+  }
+
+  /// Consecutive days ending today (or yesterday if today not finished yet) with all 5 prayers completed.
+  int perfectStreak(DateTime today) {
+    var day = DateTime(today.year, today.month, today.day);
+    if (count(day) < 5) {
+      day = day.subtract(const Duration(days: 1));
+    }
+    var streak = 0;
+    while (streak < 365 && count(day) == 5) {
+      streak++;
+      day = day.subtract(const Duration(days: 1));
+    }
+    return streak;
+  }
 }
 
 class PrayerTrackingPage extends StatefulWidget {
@@ -105,7 +128,7 @@ class _PrayerTrackingPageState extends State<PrayerTrackingPage>
     await PlatformBridge.sendTestNotification(
       title: 'تذكير لطيف بصلاة $prayer',
       body: 'تقبّل الله طاعتك — يمكنك تسجيل صلاتك بلمسة واحدة متى صليت.',
-      channelId: 'athr_prayer_pre_post',
+      channelId: 'athr_prayer_pre_alert',
     );
     if (mounted) {
       showAthrSnack(context, 'تم إرسال تذكير لطيف لصلاة $prayer');
@@ -190,6 +213,109 @@ class _PrayerTrackingPageState extends State<PrayerTrackingPage>
                           ),
                         ],
                       ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Weekly & Monthly Prayer + Wird Streak Analytics Card
+                    Builder(
+                      builder: (ctx) {
+                        final pStreak = j.perfectStreak(today);
+                        final weekPrayers = j.totalInLastDays(today, 7);
+                        final monthPrayers = j.totalInLastDays(today, 30);
+                        final wStreak = settings.wirdStreak(today: today);
+                        final weekWird =
+                            settings.wirdPagesRange(7, today: today);
+                        final monthWird =
+                            settings.wirdPagesRange(30, today: today);
+                        return SatinCard(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Row(
+                                children: [
+                                  Icon(
+                                    Icons.insights_rounded,
+                                    color: AthrPalette.goldDark,
+                                    size: 20,
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'إحصائيات المواظبة (الصلوات والورد)',
+                                    style: TextStyle(
+                                      fontFamily: 'Amiri',
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _miniStatBox(
+                                      ctx,
+                                      icon: Icons.local_fire_department_rounded,
+                                      label: 'سلسلة الصلاة',
+                                      value: '$pStreak يوم',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _miniStatBox(
+                                      ctx,
+                                      icon: Icons.calendar_view_week_rounded,
+                                      label: 'آخر 7 أيام',
+                                      value: '$weekPrayers/35',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _miniStatBox(
+                                      ctx,
+                                      icon: Icons.calendar_month_rounded,
+                                      label: 'آخر 30 يوم',
+                                      value: '$monthPrayers/150',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _miniStatBox(
+                                      ctx,
+                                      icon: Icons.auto_stories_rounded,
+                                      label: 'سلسلة الورد',
+                                      value: '$wStreak يوم',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _miniStatBox(
+                                      ctx,
+                                      icon: Icons.menu_book_rounded,
+                                      label: 'ورد الأسبوع',
+                                      value: '$weekWird ص',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: _miniStatBox(
+                                      ctx,
+                                      icon: Icons.workspace_premium_rounded,
+                                      label: 'ورد الشهر',
+                                      value: '$monthWird ص',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
                     const SizedBox(height: 10),
 
@@ -528,6 +654,55 @@ class _PrayerTrackingPageState extends State<PrayerTrackingPage>
           ),
         );
       },
+    );
+  }
+
+  Widget _miniStatBox(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark
+            ? AthrPalette.petroleumDeep.withValues(alpha: 0.55)
+            : AthrPalette.gold.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AthrPalette.gold.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            icon,
+            size: 18,
+            color: isDark ? AthrPalette.goldLight : AthrPalette.petroleum,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 13.5,
+            ),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontSize: 10.5,
+                ),
+          ),
+        ],
+      ),
     );
   }
 }

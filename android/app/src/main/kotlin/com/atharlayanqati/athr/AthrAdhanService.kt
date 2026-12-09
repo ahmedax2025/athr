@@ -84,6 +84,7 @@ class AthrAdhanService : Service() {
     ): Notification {
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("postAdhanPrayer", title)
         }
         val contentPi = PendingIntent.getActivity(
             this,

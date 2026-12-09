@@ -176,6 +176,21 @@ class AppSettingsController extends ChangeNotifier {
   bool _nightPrayerReminder = false;
   bool get nightPrayerReminder => _nightPrayerReminder;
 
+  bool _nightPrayerAutoLastThird = true;
+  bool get nightPrayerAutoLastThird => _nightPrayerAutoLastThird;
+
+  int _salawatReminderHours = 0; // 0 = off, 1, 2, 3
+  int get salawatReminderHours => _salawatReminderHours;
+
+  bool _salawatPlaySound = true;
+  bool get salawatPlaySound => _salawatPlaySound;
+
+  int _autoSilentMinutes = 0; // 0 = off, 15, 20, 30
+  int get autoSilentMinutes => _autoSilentMinutes;
+
+  int _personalKhatmaDays = 30; // 15, 30, 60
+  int get personalKhatmaDays => _personalKhatmaDays;
+
   int _nightPrayerHour = 2;
   int _nightPrayerMinute = 30;
   TimeOfDay get nightPrayerTime =>
@@ -287,6 +302,15 @@ class AppSettingsController extends ChangeNotifier {
     _prePrayerMinutes = prefs.getInt('pre_prayer_minutes') ?? 10;
     _postPrayerReminder = prefs.getBool('post_prayer_reminder') ?? true;
     _nightPrayerReminder = prefs.getBool('night_prayer_reminder') ?? false;
+    _nightPrayerAutoLastThird =
+        prefs.getBool('night_prayer_auto_last_third') ?? true;
+    _salawatReminderHours =
+        (prefs.getInt('salawat_reminder_hours') ?? 0).clamp(0, 6);
+    _salawatPlaySound = prefs.getBool('salawat_play_sound') ?? true;
+    _autoSilentMinutes =
+        (prefs.getInt('auto_silent_minutes') ?? 0).clamp(0, 45);
+    _personalKhatmaDays =
+        (prefs.getInt('personal_khatma_days') ?? 30).clamp(7, 180);
     _nightPrayerHour = prefs.getInt('night_prayer_hour') ?? 2;
     _nightPrayerMinute = prefs.getInt('night_prayer_minute') ?? 30;
     _wirdReminderEnabled = prefs.getBool('wird_reminder_enabled') ?? false;
@@ -356,6 +380,41 @@ class AppSettingsController extends ChangeNotifier {
     notifyListeners();
     final prefs = await _ensurePrefs();
     await prefs.setBool('show_memorial', value);
+  }
+
+  Future<void> setNightPrayerAutoLastThird(bool value) async {
+    _nightPrayerAutoLastThird = value;
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setBool('night_prayer_auto_last_third', value);
+  }
+
+  Future<void> setSalawatReminderHours(int hours) async {
+    _salawatReminderHours = hours.clamp(0, 6);
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setInt('salawat_reminder_hours', _salawatReminderHours);
+  }
+
+  Future<void> setSalawatPlaySound(bool value) async {
+    _salawatPlaySound = value;
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setBool('salawat_play_sound', value);
+  }
+
+  Future<void> setAutoSilentMinutes(int minutes) async {
+    _autoSilentMinutes = minutes.clamp(0, 45);
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setInt('auto_silent_minutes', _autoSilentMinutes);
+  }
+
+  Future<void> setPersonalKhatmaDays(int days) async {
+    _personalKhatmaDays = days.clamp(7, 180);
+    notifyListeners();
+    final prefs = await _ensurePrefs();
+    await prefs.setInt('personal_khatma_days', _personalKhatmaDays);
   }
 
   Future<void> setMushafPaper(String style) async {

@@ -17,6 +17,9 @@ class AppRemoteControls extends ChangeNotifier {
   bool showRadioCapsule = true;
   bool enableAyahPronunciation = true;
   bool enableLockScreenBanner = true;
+  bool enableZakatCalculator = true;
+  bool enablePersonalKhatmaPlan = true;
+  bool enableFridaySunnah = true;
   int defaultPrePrayerMinutes = 10;
   String defaultKhatmaDedication = 'عبدالوكيل عبدالسيد محمد';
   String signatureText = 'Powered BY AHMED Abd-Elwakeel';
@@ -58,6 +61,9 @@ class AppRemoteControls extends ChangeNotifier {
     showRadioCapsule = map['showRadioCapsule'] as bool? ?? true;
     enableAyahPronunciation = map['enableAyahPronunciation'] as bool? ?? true;
     enableLockScreenBanner = map['enableLockScreenBanner'] as bool? ?? true;
+    enableZakatCalculator = map['enableZakatCalculator'] as bool? ?? true;
+    enablePersonalKhatmaPlan = map['enablePersonalKhatmaPlan'] as bool? ?? true;
+    enableFridaySunnah = map['enableFridaySunnah'] as bool? ?? true;
     defaultPrePrayerMinutes =
         ((map['defaultPrePrayerMinutes'] as num?)?.toInt() ?? 10).clamp(0, 45);
     final ded = (map['defaultKhatmaDedication'] as String?)?.trim();
@@ -72,6 +78,9 @@ class AppRemoteControls extends ChangeNotifier {
         'showRadioCapsule': showRadioCapsule,
         'enableAyahPronunciation': enableAyahPronunciation,
         'enableLockScreenBanner': enableLockScreenBanner,
+        'enableZakatCalculator': enableZakatCalculator,
+        'enablePersonalKhatmaPlan': enablePersonalKhatmaPlan,
+        'enableFridaySunnah': enableFridaySunnah,
         'defaultPrePrayerMinutes': defaultPrePrayerMinutes,
         'defaultKhatmaDedication': defaultKhatmaDedication,
         'signatureText': signatureText,
@@ -96,6 +105,9 @@ class _AdminAppControlsViewState extends State<AdminAppControlsView> {
   late bool _showRadio;
   late bool _enableAyahAudio;
   late bool _enableLockBanner;
+  late bool _enableZakat;
+  late bool _enableKhatmaPlan;
+  late bool _enableFridaySunnah;
   late int _prePrayerMin;
   bool _saving = false;
 
@@ -107,6 +119,9 @@ class _AdminAppControlsViewState extends State<AdminAppControlsView> {
     _showRadio = _ctrl.showRadioCapsule;
     _enableAyahAudio = _ctrl.enableAyahPronunciation;
     _enableLockBanner = _ctrl.enableLockScreenBanner;
+    _enableZakat = _ctrl.enableZakatCalculator;
+    _enableKhatmaPlan = _ctrl.enablePersonalKhatmaPlan;
+    _enableFridaySunnah = _ctrl.enableFridaySunnah;
     _prePrayerMin = _ctrl.defaultPrePrayerMinutes;
     _dedicationCtrl =
         TextEditingController(text: _ctrl.defaultKhatmaDedication);
@@ -119,6 +134,9 @@ class _AdminAppControlsViewState extends State<AdminAppControlsView> {
         _showRadio = _ctrl.showRadioCapsule;
         _enableAyahAudio = _ctrl.enableAyahPronunciation;
         _enableLockBanner = _ctrl.enableLockScreenBanner;
+        _enableZakat = _ctrl.enableZakatCalculator;
+        _enableKhatmaPlan = _ctrl.enablePersonalKhatmaPlan;
+        _enableFridaySunnah = _ctrl.enableFridaySunnah;
         _prePrayerMin = _ctrl.defaultPrePrayerMinutes;
         _dedicationCtrl.text = _ctrl.defaultKhatmaDedication;
         _signatureCtrl.text = _ctrl.signatureText;
@@ -143,6 +161,9 @@ class _AdminAppControlsViewState extends State<AdminAppControlsView> {
         'showRadioCapsule': _showRadio,
         'enableAyahPronunciation': _enableAyahAudio,
         'enableLockScreenBanner': _enableLockBanner,
+        'enableZakatCalculator': _enableZakat,
+        'enablePersonalKhatmaPlan': _enableKhatmaPlan,
+        'enableFridaySunnah': _enableFridaySunnah,
         'defaultPrePrayerMinutes': _prePrayerMin,
         'defaultKhatmaDedication': _dedicationCtrl.text.trim(),
         'signatureText': _signatureCtrl.text.trim(),
@@ -226,6 +247,24 @@ class _AdminAppControlsViewState extends State<AdminAppControlsView> {
                 title: const Text('إظهار شريط الصلاة القادمة على شاشة القفل'),
                 value: _enableLockBanner,
                 onChanged: (v) => setState(() => _enableLockBanner = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تفعيل خطة ختم القرآن الفردية (15/30/60 يوم)'),
+                value: _enableKhatmaPlan,
+                onChanged: (v) => setState(() => _enableKhatmaPlan = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تفعيل قائمة سنن يوم الجمعة'),
+                value: _enableFridaySunnah,
+                onChanged: (v) => setState(() => _enableFridaySunnah = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تفعيل حاسبة الزكاة والصدقة'),
+                value: _enableZakat,
+                onChanged: (v) => setState(() => _enableZakat = v),
               ),
               const Divider(height: 20),
               const Text(

@@ -1,8 +1,10 @@
 package com.atharlayanqati.athr
 
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.PowerManager
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -101,6 +103,43 @@ class AthrAlarmReceiver : BroadcastReceiver() {
                         snoozeCount = snoozeCount,
                         playSound = playSound
                     )
+                }
+
+                "dnd_enable" -> {
+                    if (!isStale && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        if (nm.isNotificationPolicyAccessGranted) {
+                            val prev = nm.currentInterruptionFilter
+                            context.getSharedPreferences("athr_dnd_prefs", Context.MODE_PRIVATE)
+                                .edit()
+                                .putInt("prev_filter", prev)
+                                .putBoolean("active", true)
+                                .apply()
+                            runCatching {
+                                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                            }
+                        }
+                    }
+                }
+
+                "dnd_restore" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        val prefs = context.getSharedPreferences("athr_dnd_prefs", Context.MODE_PRIVATE)
+                        if (prefs.getBoolean("active", false)) {
+                            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            if (nm.isNotificationPolicyAccessGranted) {
+                                val prev = prefs.getInt("prev_filter", NotificationManager.INTERRUPTION_FILTER_ALL)
+                                runCatching {
+                                    nm.setInterruptionFilter(
+                                        if (prev == NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+                                            NotificationManager.INTERRUPTION_FILTER_ALL
+                                        else prev
+                                    )
+                                }
+                            }
+                            prefs.edit().putBoolean("active", false).apply()
+                        }
+                    }
                 }
 
                 else -> {
