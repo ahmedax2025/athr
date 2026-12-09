@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.io.File
@@ -23,6 +24,7 @@ import java.io.File
 class AthrAdhanService : Service() {
     private var mediaPlayer: MediaPlayer? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var wakeLock: PowerManager.WakeLock? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var autoStopRunnable: Runnable? = null
 
@@ -111,11 +113,32 @@ class AthrAdhanService : Service() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(contentPi)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setSilent(true)
             .setOngoing(false)
             .addAction(0, stopLabel, stopPi)
             .build()
+    }
+
+    private fun acquirePlaybackWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) return
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "athr:adhanPlayback").apply {
+                setReferenceCounted(false)
+                acquire(310_000L)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releasePlaybackWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {
+        }
+        wakeLock = null
     }
 
     private fun shouldPlayAudio(isPreview: Boolean): Boolean {
@@ -137,11 +160,12 @@ class AthrAdhanService : Service() {
 
     private fun startPlayback(audioPath: String?, playMode: String, isPreview: Boolean) {
         releasePlayer()
+        acquirePlaybackWakeLock()
         requestAudioFocus()
 
         val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
         val isRawVerse = audioPath == "raw://fajr_tahajjud_qatami"
@@ -261,6 +285,7 @@ class AthrAdhanService : Service() {
 
     private fun stopEverything() {
         releasePlayer()
+        releasePlaybackWakeLock()
         abandonAudioFocus()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -276,6 +301,7 @@ class AthrAdhanService : Service() {
 
     override fun onDestroy() {
         releasePlayer()
+        releasePlaybackWakeLock()
         abandonAudioFocus()
         super.onDestroy()
     }

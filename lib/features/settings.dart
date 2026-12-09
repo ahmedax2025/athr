@@ -6,6 +6,7 @@ import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
 import 'admin.dart';
+import 'admin_app_controls.dart';
 import 'contact.dart';
 import 'daily_wird.dart';
 import 'memorial.dart';
@@ -290,7 +291,7 @@ class AppSettingsPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Powered BY AHMED Abd-Elwakeel',
+                      AppRemoteControls.instance.signatureText,
                       textDirection: TextDirection.ltr,
                       style: TextStyle(
                         fontSize: 11.5,

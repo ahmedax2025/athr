@@ -1092,16 +1092,6 @@ class KhatmaDetail extends StatelessWidget {
                 ),
 
               const SizedBox(height: 10),
-              const Text(
-                'أجزاء القرآن الكريم (30 جزءًا)',
-                style: TextStyle(
-                  fontFamily: 'Amiri',
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 6),
-
               StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                 stream: room.collection('members').snapshots(),
                 builder: (context, membersSnap) {
@@ -1123,8 +1113,305 @@ class KhatmaDetail extends StatelessWidget {
                   final assignments =
                       Map<String, dynamic>.from(data['assignments'] as Map);
 
+                  final sortedMembers = List<QueryDocumentSnapshot<Map<String, dynamic>>>.from(members)
+                    ..sort((a, b) {
+                      final aParts = (a.data()['parts'] as List?) ?? const [];
+                      final aDone = (a.data()['completed'] as List?) ?? const [];
+                      final bParts = (b.data()['parts'] as List?) ?? const [];
+                      final bDone = (b.data()['completed'] as List?) ?? const [];
+                      final aRatio = aParts.isEmpty ? 0.0 : aDone.length / aParts.length;
+                      final bRatio = bParts.isEmpty ? 0.0 : bDone.length / bParts.length;
+                      final cmp = bRatio.compareTo(aRatio);
+                      if (cmp != 0) return cmp;
+                      return bDone.length.compareTo(aDone.length);
+                    });
+
                   return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (sortedMembers.isNotEmpty) ...[
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.groups_rounded,
+                              color: AthrPalette.goldDark,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'تقدم المشاركين في الختمة',
+                                style: TextStyle(
+                                  fontFamily: 'Amiri',
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AthrPalette.gold.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '${sortedMembers.length} مشارك',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: AthrPalette.goldDark,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        for (final m in sortedMembers)
+                          Builder(
+                            builder: (ctx) {
+                              final mData = m.data();
+                              final mName = mData['name'] as String? ?? 'مشارك';
+                              final assigned = List<int>.from(
+                                (mData['parts'] as List? ?? const [])
+                                    .whereType<num>()
+                                    .map((e) => e.toInt()),
+                              )..sort();
+                              final doneList = List<int>.from(
+                                (mData['completed'] as List? ?? const [])
+                                    .whereType<num>()
+                                    .map((e) => e.toInt()),
+                              )..sort();
+                              final remainingParts = assigned
+                                  .where((p) => !doneList.contains(p))
+                                  .toList();
+                              final personalRatio = assigned.isEmpty
+                                  ? 0.0
+                                  : (doneList.length / assigned.length)
+                                      .clamp(0.0, 1.0);
+                              final personalPct = (personalRatio * 100).round();
+                              final khatmaSharePct =
+                                  ((doneList.length / 30.0) * 100).round();
+                              final isMe = m.id == service.uid;
+                              final isCreator = m.id == data['creatorId'];
+                              final isDoneAll = assigned.isNotEmpty &&
+                                  doneList.length >= assigned.length;
+                              final statusLabel = isDoneAll
+                                  ? 'أتم ورده ✓'
+                                  : doneList.isNotEmpty
+                                      ? 'قيد القراءة'
+                                      : 'لم يبدأ';
+                              final statusColor = isDoneAll
+                                  ? AthrPalette.success
+                                  : doneList.isNotEmpty
+                                      ? AthrPalette.goldDark
+                                      : Theme.of(ctx)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.55);
+
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: SatinCard(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          AnimatedProgressRing(
+                                            progress: personalRatio,
+                                            size: 48,
+                                            strokeWidth: 4.5,
+                                            progressColor: isDoneAll
+                                                ? AthrPalette.success
+                                                : AthrPalette.gold,
+                                            child: Text(
+                                              '$personalPct%',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Wrap(
+                                                  spacing: 6,
+                                                  runSpacing: 4,
+                                                  crossAxisAlignment:
+                                                      WrapCrossAlignment.center,
+                                                  children: [
+                                                    Text(
+                                                      mName,
+                                                      style: const TextStyle(
+                                                        fontWeight: FontWeight.bold,
+                                                        fontSize: 15.5,
+                                                      ),
+                                                    ),
+                                                    if (isMe)
+                                                      Container(
+                                                        padding: const EdgeInsets
+                                                            .symmetric(
+                                                          horizontal: 7,
+                                                          vertical: 1.5,
+                                                        ),
+                                                        decoration: BoxDecoration(
+                                                          color: AthrPalette
+                                                              .petroleum
+                                                              .withValues(
+                                                                  alpha: 0.16),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(999),
+                                                        ),
+                                                        child: const Text(
+                                                          'أنت',
+                                                          style: TextStyle(
+                                                            fontSize: 10.5,
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    if (isCreator)
+                                                      Container(
+                                                        padding: const EdgeInsets
+                                                            .symmetric(
+                                                          horizontal: 7,
+                                                          vertical: 1.5,
+                                                        ),
+                                                        decoration: BoxDecoration(
+                                                          color: AthrPalette.gold
+                                                              .withValues(
+                                                                  alpha: 0.2),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(999),
+                                                        ),
+                                                        child: const Text(
+                                                          'المنشئ',
+                                                          style: TextStyle(
+                                                            fontSize: 10.5,
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                            color: AthrPalette
+                                                                .goldDark,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                  'أتم ${doneList.length} من ${assigned.length} أجزاء · مساهمة $khatmaSharePct% من الختمة',
+                                                  style: Theme.of(ctx)
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 9,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: statusColor.withValues(
+                                                alpha: 0.14,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: statusColor.withValues(
+                                                  alpha: 0.4,
+                                                ),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              statusLabel,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: statusColor,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: LinearProgressIndicator(
+                                          value: personalRatio,
+                                          minHeight: 6,
+                                          color: isDoneAll
+                                              ? AthrPalette.success
+                                              : AthrPalette.gold,
+                                          backgroundColor: AthrPalette.gold
+                                              .withValues(alpha: 0.15),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        children: [
+                                          if (doneList.isNotEmpty)
+                                            Text(
+                                              '✓ المكتمل: ${doneList.map((e) => 'ج$e').join('، ')}',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.bold,
+                                                color: AthrPalette.success,
+                                              ),
+                                            ),
+                                          if (remainingParts.isNotEmpty)
+                                            Text(
+                                              '• المتبقي: ${remainingParts.map((e) => 'ج$e').join('، ')}',
+                                              style: Theme.of(ctx)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(fontSize: 12),
+                                            ),
+                                          if (assigned.isEmpty)
+                                            Text(
+                                              'لم يُخصص له أجزاء بعد',
+                                              style: Theme.of(ctx)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(fontSize: 12),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        const SizedBox(height: 12),
+                      ],
+                      const Text(
+                        'أجزاء القرآن الكريم (30 جزءًا)',
+                        style: TextStyle(
+                          fontFamily: 'Amiri',
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       for (var i = 1; i <= 30; i++)
                         Card(
                           child: ListTile(
@@ -1963,16 +2250,54 @@ class _KhatmaCelebrationPageState extends State<KhatmaCelebrationPage> {
                     if (widget.dedications.isNotEmpty ||
                         (widget.dedicatedTo != null &&
                             widget.dedicatedTo!.isNotEmpty)) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        widget.dedications.isNotEmpty
-                            ? KhatmaGrammarHelper.buildDua(widget.dedications)
-                            : 'اللهم اجعل ثواب هذه الختمة في ميزان حسنات ${widget.dedicatedTo} واغفر له وارحمه',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: AthrPalette.goldLight,
-                          fontSize: 13.5,
-                          height: 1.6,
+                      const SizedBox(height: 14),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.24),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: AthrPalette.goldLight.withValues(alpha: 0.78),
+                            width: 1.4,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AthrPalette.gold.withValues(alpha: 0.22),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Text(
+                                '✦ دعاء إهداء ثواب الختمة ✦',
+                                style: TextStyle(
+                                  color: AthrPalette.goldLight,
+                                  fontFamily: 'Amiri',
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              widget.dedications.isNotEmpty
+                                  ? KhatmaGrammarHelper.buildDua(widget.dedications)
+                                  : 'اللهم إني وهبت أجر وثواب هذه التلاوة لروح ${widget.dedicatedTo}، اللهم اغفر له وارحمه واجعلها نورًا في قبره.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AthrPalette.goldLight,
+                                fontFamily: 'Amiri',
+                                fontSize: 21.5,
+                                fontWeight: FontWeight.bold,
+                                height: 1.85,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],

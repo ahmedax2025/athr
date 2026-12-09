@@ -5,6 +5,7 @@ import '../core/services/cloud_sync_service.dart';
 import '../core/services/preferences_service.dart';
 import '../core/theme/athr_theme.dart';
 import '../core/widgets/athr_components.dart';
+import 'admin_app_controls.dart';
 import 'admin_audio_library.dart';
 import 'admin_more_views.dart';
 import 'admin_sections.dart';
@@ -25,7 +26,7 @@ class _AdminPageState extends State<AdminPage>
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _searchCtrl = TextEditingController();
-  late final TabController _tabs = TabController(length: 10, vsync: this);
+  late final TabController _tabs = TabController(length: 12, vsync: this);
 
   bool _loading = false;
   bool _initialized = false;
@@ -267,6 +268,8 @@ class _AdminPageState extends State<AdminPage>
                     Tab(text: 'الختمات'),
                     Tab(text: 'فك كرب'),
                     Tab(text: 'الإشعارات'),
+                    Tab(text: 'المكتبة الصوتية'),
+                    Tab(text: 'التحكم الشامل'),
                     Tab(text: 'النظام والسجل'),
                   ],
                 )
@@ -326,6 +329,8 @@ class _AdminPageState extends State<AdminPage>
                                 AdminKhatmasModeratorView(onAudit: _audit),
                                 AdminCharityManagerView(onAudit: _audit),
                                 AdminNotificationsView(onAudit: _audit),
+                                AdminAudioLibraryPage(onAudit: _audit),
+                                AdminAppControlsView(onAudit: _audit),
                                 _buildSystemAndAuditTab(),
                               ],
                             ),
@@ -347,7 +352,9 @@ class _AdminPageState extends State<AdminPage>
       ('إدارة الختمات الجماعية', 6),
       ('حالات فك كرب', 7),
       ('بث الإشعارات والـ Push', 8),
-      ('تواصل معنا والصيانة والتحديثات والسجل', 9),
+      ('القصص والسيرة والصحابة والتواشيح', 9),
+      ('التحكم الشامل وميزات التطبيق والتوقيع', 10),
+      ('تواصل معنا والصيانة والتحديثات والسجل', 11),
     ];
     final matches = sections
         .where((s) => s.$1.contains(_searchQuery))

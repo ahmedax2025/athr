@@ -160,10 +160,85 @@ class _JuzReaderState extends State<JuzReader> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('إتمام الجزء ${widget.part}'),
+        title: Row(
+          children: [
+            const Icon(Icons.auto_awesome_rounded, color: AthrPalette.goldDark),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'إتمام الجزء ${widget.part}',
+                style: const TextStyle(
+                  fontFamily: 'Amiri',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 22,
+                ),
+              ),
+            ),
+          ],
+        ),
         content: SingleChildScrollView(
-          child: Text(
-            'تأكد من إتمام قراءة الجزء ${widget.part} كاملًا.\n\n$dua',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'تأكد من إتمام قراءة الجزء ${widget.part} كاملًا، ثم ادعُ بهذا الدعاء المبارك:',
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      AthrPalette.petroleumDeep,
+                      AthrPalette.petroleum,
+                    ],
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                  ),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: AthrPalette.goldLight.withValues(alpha: 0.78),
+                    width: 1.4,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AthrPalette.gold.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Text(
+                        '✦ دعاء إهداء ثواب التلاوة ✦',
+                        style: TextStyle(
+                          color: AthrPalette.goldLight,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      dua,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: AthrPalette.inkDark,
+                        fontFamily: 'Amiri',
+                        fontSize: 21,
+                        fontWeight: FontWeight.bold,
+                        height: 1.85,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
         actions: [
@@ -171,9 +246,10 @@ class _JuzReaderState extends State<JuzReader> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('العودة'),
           ),
-          FilledButton(
+          FilledButton.icon(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('أتممت الجزء'),
+            icon: const Icon(Icons.check_circle_rounded, size: 18),
+            label: const Text('أتممت الجزء'),
           ),
         ],
       ),
@@ -521,44 +597,105 @@ class JuzCompletionCelebrationPage extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             SatinCard(
-              padding: const EdgeInsets.all(18),
+              darkAccent: true,
+              padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'الدعاء المأثور',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Amiri',
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AthrPalette.gold.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: AthrPalette.goldLight.withValues(alpha: 0.65),
+                        ),
+                      ),
+                      child: const Text(
+                        '✦ دعاء إهداء ثواب التلاوة ✦',
+                        style: TextStyle(
+                          color: AthrPalette.goldLight,
+                          fontFamily: 'Amiri',
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    dua,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'Amiri',
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                      height: 1.9,
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AthrPalette.goldLight.withValues(alpha: 0.55),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Text(
+                      dua,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: AthrPalette.inkDark,
+                        fontFamily: 'Amiri',
+                        fontSize: 22.5,
+                        fontWeight: FontWeight.bold,
+                        height: 1.95,
+                      ),
                     ),
                   ),
-                  const Divider(height: 22),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AthrPalette.goldLight,
+                          side: BorderSide(
+                            color: AthrPalette.goldLight.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: dua));
+                          showAthrSnack(context, 'تم نسخ الدعاء');
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 16),
+                        label: const Text('نسخ الدعاء'),
+                      ),
+                    ],
+                  ),
+                  const Divider(color: AthrPalette.gold, height: 22),
                   ExpansionTile(
                     tilePadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.info_outline_rounded, size: 19),
+                    collapsedIconColor: AthrPalette.goldLight,
+                    iconColor: AthrPalette.goldLight,
+                    leading: const Icon(
+                      Icons.info_outline_rounded,
+                      size: 19,
+                      color: AthrPalette.goldLight,
+                    ),
                     title: const Text(
                       'فائدة علمية مختصرة',
-                      style: TextStyle(fontSize: 13.5),
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: AthrPalette.inkDark,
+                      ),
                     ),
                     children: [
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Text(
                           KhatmaGrammarHelper.scholarlyNote,
-                          style: Theme.of(context).textTheme.bodySmall,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AthrPalette.inkDark.withValues(alpha: 0.82),
+                            height: 1.6,
+                          ),
                         ),
                       ),
                     ],

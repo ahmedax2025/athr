@@ -32,8 +32,10 @@ class AthrAlarmReceiver : BroadcastReceiver() {
             val snoozeCount = intent.getIntExtra("snoozeCount", 0)
             val isTest = intent.getBooleanExtra("isTest", false)
             val triggerAtMillis = intent.getLongExtra("triggerAtMillis", -1L)
+            // Allow up to 10 minutes of OS wake jitter before considering an alarm stale
+            // (previously 2 minutes silently dropped Adhan on OEM Doze wakeups).
             val isStale = !isTest && triggerAtMillis > 0L &&
-                (System.currentTimeMillis() - triggerAtMillis) > 120_000L
+                (System.currentTimeMillis() - triggerAtMillis) > 600_000L
 
             when (kind) {
                 "adhan" -> {
@@ -54,8 +56,21 @@ class AthrAlarmReceiver : BroadcastReceiver() {
                             id = id,
                             title = title,
                             body = body,
-                            channelId = channelId,
+                            channelId = AthrNotificationHelper.CHANNEL_ADHAN,
                             playSound = false
+                        )
+                    }
+                }
+
+                "pre_prayer" -> {
+                    if (!isStale) {
+                        AthrNotificationHelper.showNotification(
+                            context = context,
+                            id = id,
+                            title = title,
+                            body = body,
+                            channelId = AthrNotificationHelper.CHANNEL_PRE_PRAYER,
+                            playSound = true
                         )
                     }
                 }

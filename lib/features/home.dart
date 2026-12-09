@@ -13,6 +13,7 @@ import '../core/widgets/athr_components.dart';
 import '../core/widgets/athr_logo.dart';
 import '../core/widgets/athr_mini_player.dart';
 import 'admin.dart';
+import 'admin_app_controls.dart';
 import 'charity.dart';
 import 'contact.dart';
 import 'custom_section_page.dart';
@@ -158,21 +159,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (reloadPrefs) await prefs.reload();
     if (!settings.isLoaded) await settings.load(overridePrefs: prefs);
     await cloud.loadCached();
+    await AppRemoteControls.instance.loadCached();
+    unawaited(AppRemoteControls.instance.syncFromCloud());
     final snap = await PrayerCalculator.loadCurrentSnapshot(nowOverride: _now);
     final tracked = PrayerJournal(prefs).count(_now);
     final nextTime = snap.nextPrayerTime;
     final h12 = nextTime.hour % 12 == 0 ? 12 : nextTime.hour % 12;
     final formatted =
         '${h12.toString().padLeft(2, '0')}:${nextTime.minute.toString().padLeft(2, '0')} ${nextTime.hour >= 12 ? 'م' : 'ص'}';
-    PlatformBridge.updatePrayerWidget(
-      nextName: snap.nextPrayerName,
-      nextTime: formatted,
-      city: snap.locationLabel,
-      hijriDate: HijriDate.formatHijri(
-        _now,
-        adjustment: settings.hijriAdjustment,
-      ),
-    );
+    if (AppRemoteControls.instance.enableLockScreenBanner) {
+      PlatformBridge.updatePrayerWidget(
+        nextName: snap.nextPrayerName,
+        nextTime: formatted,
+        city: snap.locationLabel,
+        hijriDate: HijriDate.formatHijri(
+          _now,
+          adjustment: settings.hijriAdjustment,
+        ),
+      );
+    }
     if (mounted) {
       setState(() {
         _prayer = snap;
@@ -210,6 +215,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   String _formatClock(DateTime time) =>
       '${(time.hour % 12 == 0 ? 12 : time.hour % 12).toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
+  String _formatClockAmPm(DateTime time) =>
+      '${_formatClock(time)} ${time.hour >= 12 ? 'م' : 'ص'}';
 
   String _formatCountdown(Duration d) {
     final safe = d.isNegative ? Duration.zero : d;
@@ -1048,61 +1056,64 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Tooltip(
-                  message: 'قصص الأنبياء والسيرة والصحابة',
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => _open(
-                      const ProphetsStoriesPage(initialCategory: 'prophets'),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.podcasts_rounded,
-                        color: isDark
-                            ? AthrPalette.goldLight
-                            : AthrPalette.petroleum,
-                        size: 14,
+                if (AppRemoteControls.instance.showStoriesCapsule)
+                  Tooltip(
+                    message: 'قصص الأنبياء والسيرة والصحابة',
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _open(
+                        const ProphetsStoriesPage(initialCategory: 'prophets'),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.podcasts_rounded,
+                          color: isDark
+                              ? AthrPalette.goldLight
+                              : AthrPalette.petroleum,
+                          size: 14,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Tooltip(
-                  message: 'التواشيح والابتهالات',
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => _open(
-                      const ProphetsStoriesPage(initialCategory: 'tawasheeh'),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.music_note_rounded,
-                        color: isDark
-                            ? AthrPalette.goldLight
-                            : AthrPalette.petroleum,
-                        size: 14,
+                if (AppRemoteControls.instance.showTawasheehCapsule)
+                  Tooltip(
+                    message: 'التواشيح والابتهالات',
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _open(
+                        const ProphetsStoriesPage(initialCategory: 'tawasheeh'),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.music_note_rounded,
+                          color: isDark
+                              ? AthrPalette.goldLight
+                              : AthrPalette.petroleum,
+                          size: 14,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Tooltip(
-                  message: 'راديو القرآن الكريم',
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => _open(const QuranRadioPage()),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.radio_rounded,
-                        color: isDark
-                            ? AthrPalette.goldLight
-                            : AthrPalette.petroleum,
-                        size: 14,
+                if (AppRemoteControls.instance.showRadioCapsule)
+                  Tooltip(
+                    message: 'راديو القرآن الكريم',
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _open(const QuranRadioPage()),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.radio_rounded,
+                          color: isDark
+                              ? AthrPalette.goldLight
+                              : AthrPalette.petroleum,
+                          size: 14,
+                        ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -1289,7 +1300,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
-                        vertical: 7,
+                        vertical: 6,
                       ),
                       child: Center(
                         child: FittedBox(
@@ -1297,47 +1308,76 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Text(
-                                'الصلاة القادمة',
-                                style: TextStyle(
-                                  color: AthrPalette.goldLight,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AthrPalette.gold
+                                      .withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: AthrPalette.goldLight
+                                        .withValues(alpha: 0.55),
+                                    width: 0.7,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'الصلاة القادمة',
+                                  style: TextStyle(
+                                    color: AthrPalette.goldLight,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
+                              const SizedBox(height: 2),
                               Text(
                                 nextName,
                                 style: const TextStyle(
                                   color: AthrPalette.inkDark,
                                   fontFamily: 'Amiri',
-                                  fontSize: 27,
+                                  fontSize: 26,
                                   fontWeight: FontWeight.bold,
                                   height: 1.05,
                                 ),
                               ),
-                              const SizedBox(height: 6),
+                              if (snap != null) ...[
+                                const SizedBox(height: 1),
+                                Text(
+                                  'الأذان ${_formatClockAmPm(snap.nextPrayerTime)}',
+                                  style: TextStyle(
+                                    color: AthrPalette.goldLight
+                                        .withValues(alpha: 0.95),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 4),
                               Text(
                                 'الوقت المتبقي',
                                 style: TextStyle(
                                   color: AthrPalette.inkDark
-                                      .withValues(alpha: 0.94),
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
+                                      .withValues(alpha: 0.88),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              const SizedBox(height: 3),
+                              const SizedBox(height: 2),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 11,
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.34),
+                                  color: Colors.black.withValues(alpha: 0.36),
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
                                     color: AthrPalette.goldLight
-                                        .withValues(alpha: 0.65),
-                                    width: 0.9,
+                                        .withValues(alpha: 0.72),
+                                    width: 1.0,
                                   ),
                                 ),
                                 child: Text(
@@ -1345,7 +1385,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   textDirection: TextDirection.ltr,
                                   style: TextStyle(
                                     color: AthrPalette.goldLight,
-                                    fontSize: 22,
+                                    fontSize: 21,
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: 0.8,
                                     fontFeatures: const [

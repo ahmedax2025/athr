@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.widget.RemoteViews
@@ -27,17 +28,29 @@ object AthrNotificationHelper {
     private const val KEY_SNOOZE_IDS = "scheduled_snooze_ids"
     const val CHANNEL_ADHAN = "athr_prayer_adhan"
     const val CHANNEL_ADHAN_PLAYBACK = "athr_prayer_adhan"
-    const val CHANNEL_PRE_POST = "athr_prayer_adhan"
+    const val CHANNEL_PRE_PRAYER = "athr_prayer_pre_alert"
+    const val CHANNEL_PRE_POST = "athr_prayer_pre_alert"
     const val CHANNEL_WIRD_HISN = "athr_wird_hisn"
     const val CHANNEL_GENERAL = "athr_general"
+
+    fun normalizeChannelId(channelId: String): String = when (channelId) {
+        "athr_prayer_pre_post" -> CHANNEL_PRE_PRAYER
+        "athr_adhan_playback" -> CHANNEL_ADHAN
+        else -> channelId
+    }
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        // Remove legacy redundant channels so Android Notification Settings stays concise (3 channels total).
+        // Remove legacy redundant channels
         runCatching { manager.deleteNotificationChannel("athr_adhan_playback") }
         runCatching { manager.deleteNotificationChannel("athr_prayer_pre_post") }
         runCatching { manager.deleteNotificationChannel("fcm_fallback_notification_channel") }
+        val defaultSoundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val soundAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
         val channels = listOf(
             NotificationChannel(
                 CHANNEL_ADHAN,
@@ -46,6 +59,17 @@ object AthrNotificationHelper {
             ).apply {
                 description = "تنبيهات الأذان ودخول وقت الصلاة وقيام الليل"
                 enableVibration(true)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+            },
+            NotificationChannel(
+                CHANNEL_PRE_PRAYER,
+                "تنبيه اقتراب الصلاة ومتابعتها",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "إشعار صوتي قبل دخول وقت الصلاة ومتابعة الصلاة بعدها"
+                enableVibration(true)
+                setSound(defaultSoundUri, soundAttrs)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
             },
             NotificationChannel(
                 CHANNEL_WIRD_HISN,
@@ -54,6 +78,7 @@ object AthrNotificationHelper {
             ).apply {
                 description = "الورد اليومي والأذكار وسورة الكهف"
                 enableVibration(true)
+                setSound(defaultSoundUri, soundAttrs)
             },
             NotificationChannel(
                 CHANNEL_GENERAL,
@@ -62,6 +87,7 @@ object AthrNotificationHelper {
             ).apply {
                 description = "التنبيهات العامة وإشعارات الختمات"
                 enableVibration(true)
+                setSound(defaultSoundUri, soundAttrs)
             }
         )
         channels.forEach { manager.createNotificationChannel(it) }
@@ -99,9 +125,10 @@ object AthrNotificationHelper {
         playSound: Boolean
     ) {
         ensureChannels(context)
+        val safeChannelId = normalizeChannelId(channelId)
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            if (channelId == CHANNEL_ADHAN && title.contains("أذان")) {
+            if (safeChannelId == CHANNEL_ADHAN && title.contains("أذان")) {
                 putExtra("postAdhanPrayer", title)
             }
         }
@@ -115,12 +142,13 @@ object AthrNotificationHelper {
         val largeIcon = buildLargeAppIcon(context)
         val vipViews = buildVipRemoteViews(context, title, body)
 
-        val builder = NotificationCompat.Builder(context, channelId)
+        val builder = NotificationCompat.Builder(context, safeChannelId)
             .setSmallIcon(R.drawable.ic_stat_athr)
             .setColor(0xFF13383F.toInt())
             .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
             .setCustomContentView(vipViews)
             .setCustomBigContentView(vipViews)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -544,7 +572,7 @@ object AthrNotificationHelper {
         }
 
         try {
-            if ((kind == "adhan" || kind == "fajr_verse") &&
+            if ((kind == "adhan" || kind == "fajr_verse" || kind == "pre_prayer") &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
             ) {
                 // setAlarmClock completely bypasses Doze mode on Android & OEM battery killers

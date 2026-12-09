@@ -87,13 +87,27 @@ class AthrPrayerWidgetProvider : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
 
+                val views = RemoteViews(context.packageName, R.layout.athr_lockscreen_prayer).apply {
+                    setTextViewText(R.id.lock_eyebrow, "الصلاة القادمة · $city")
+                    setTextViewText(R.id.lock_next_name, nextName)
+                    setTextViewText(R.id.lock_next_time, nextTime)
+                    setTextViewText(R.id.lock_subtitle, hijriDate)
+                    AthrNotificationHelper.buildLargeAppIcon(context)?.let {
+                        setImageViewBitmap(R.id.lock_app_icon, it)
+                    }
+                }
+
                 val notif = NotificationCompat.Builder(context, LOCKSCREEN_CHANNEL_ID)
-                    .setSmallIcon(R.mipmap.ic_launcher)
-                    .setContentTitle("الصلاة القادمة: $nextName · $nextTime")
+                    .setSmallIcon(R.drawable.ic_stat_athr)
+                    .setColor(0xFF13383F.toInt())
+                    .setCustomContentView(views)
+                    .setCustomBigContentView(views)
+                    .setContentTitle("الصلاة القادمة: $nextName ($nextTime)")
                     .setContentText("$city  ·  $hijriDate")
                     .setOngoing(true)
                     .setSilent(true)
                     .setOnlyAlertOnce(true)
+                    .setCategory(NotificationCompat.CATEGORY_STATUS)
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .setPriority(NotificationCompat.PRIORITY_LOW)
                     .setContentIntent(pi)
